@@ -198,9 +198,9 @@ export function setGap(root, g) {
 export function makePlate(plate) {
   const G = geo();
   const group = new THREE.Group();
-  const dish = new THREE.Mesh(G.plate, mat(0xffffff, { gloss: true }));
+  const dish = new THREE.Mesh(G.plate, mat(0x3550a8, { gloss: true }));   // glazed navy ceramic: every cake (even Oreo's white) pops on it
   dish.castShadow = true; dish.receiveShadow = true;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.014, 6, 40), mat(0x4fc7b5, { roughness: 0.4 }));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.014, 6, 40), mat(0xffc93c, { roughness: 0.3, metalness: 0.4 }));
   rim.rotation.x = Math.PI / 2; rim.position.y = 0.083;
   const holder = new THREE.Group();   // slices live here
   holder.position.y = PLATE_TOP;
