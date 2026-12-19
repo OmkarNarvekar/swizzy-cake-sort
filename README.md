@@ -8,6 +8,7 @@ Psst: there's a trapdoor at the bottom of the menu. Try tapping it three times.
 
 ## Play
 - **On iPhone or iPad:** open the GitHub Pages link in Safari, tap **Share → Add to Home Screen**, and it then opens full screen like an app and works offline.
+- **Offline, no server:** open `swizzy-offline.html` directly (double-click it, or AirDrop it to a phone and open it from the Files app). It's a single self-contained file. Rebuild it after code changes with `npm install && npm run build:offline`.
 - **Locally:** run `python3 -m http.server 8000` in this folder and open http://localhost:8000. ES modules need a server, so opening the file directly won't work.
 
 ### Turning on GitHub Pages (one time)
