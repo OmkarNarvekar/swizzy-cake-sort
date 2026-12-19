@@ -6,7 +6,7 @@ export const CELL = 1.24;           // board cell spacing (world units)
 export const SLICE_R = 0.52;
 export const SPONGE_H = 0.27;
 export const FROST_H = 0.085;
-export const PLATE_TOP = 0.045;
+export const PLATE_TOP = 0.055;
 export const GAP = 0.035;          // gap between wedges until a cake completes
 const ARC = Math.PI / 3;
 
@@ -77,7 +77,8 @@ function geo() {
   GEO.chip = new THREE.BoxGeometry(0.05, 0.035, 0.05);
   GEO.sprinkle = new THREE.CapsuleGeometry(0.012, 0.05, 2, 6);
   GEO.plate = new THREE.LatheGeometry(
-    [[0, 0], [0.5, 0], [0.56, 0.02], [0.6, 0.06], [0.615, 0.08], [0.59, 0.085], [0.54, 0.045], [0, 0.04]].map(([x, y]) => new THREE.Vector2(x, y)),
+    // a real plate: foot ring, flat well, sloped rim and a rounded lip (top surface out, underside back in)
+    [[0, 0.055], [0.46, 0.055], [0.53, 0.08], [0.61, 0.135], [0.665, 0.16], [0.68, 0.155], [0.672, 0.14], [0.6, 0.105], [0.48, 0.045], [0.4, 0.03], [0.39, 0], [0.33, 0], [0.32, 0.03], [0, 0.035]].map(([x, y]) => new THREE.Vector2(x, y)),
     40,
   );
   return GEO;
@@ -123,7 +124,10 @@ function topping(type, fl) {
   };
   const dark = new THREE.Color(fl.frosting).multiplyScalar(0.7).getHex();
   switch (type) {
-    case 'cookie': add(G.cyl, 0x241815, 0.1, 0.035, 0.1, 0, 0.02, 0).rotation.x = 0.5; add(G.cyl, 0xf6f1ea, 0.085, 0.02, 0.085, 0, 0.045, 0.012).rotation.x = 0.5; break;
+    case 'cookie':
+      add(G.cyl, 0x1e1412, 0.11, 0.035, 0.11, 0, 0.03, 0).rotation.x = 0.5; add(G.cyl, 0xf6f1ea, 0.09, 0.02, 0.09, 0, 0.05, 0.012).rotation.x = 0.5;
+      for (let i = 0; i < 4; i++) add(G.chip, 0x1e1412, 1, 1, 1, Math.cos(i * 1.7) * 0.13, 0.012, Math.sin(i * 1.7) * 0.1).rotation.y = i;
+      break;
     case 'cherry': add(G.ball, 0xd7263d, 0.07, 0.07, 0.07, 0, 0.06, 0, { roughness: 0.3 }); break;
     case 'chips': for (let i = 0; i < 3; i++) add(G.chip, 0x3a2418, 1, 1, 1, (i - 1) * 0.07, 0.015, (i % 2) * 0.05).rotation.y = i; break;
     case 'swirl': add(G.cone, new THREE.Color(fl.frosting).lerp(new THREE.Color(0xffffff), 0.35).getHex(), 0.08, 0.13, 0.08, 0, 0.06, 0); break;
@@ -198,10 +202,10 @@ export function setGap(root, g) {
 export function makePlate(plate) {
   const G = geo();
   const group = new THREE.Group();
-  const dish = new THREE.Mesh(G.plate, mat(0x3550a8, { gloss: true }));   // glazed navy ceramic: every cake (even Oreo's white) pops on it
+  const dish = new THREE.Mesh(G.plate, mat(0xf3e2c4, { gloss: true, side: THREE.DoubleSide }));   // warm cream glazed ceramic
   dish.castShadow = true; dish.receiveShadow = true;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.014, 6, 40), mat(0xffc93c, { roughness: 0.3, metalness: 0.4 }));
-  rim.rotation.x = Math.PI / 2; rim.position.y = 0.083;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.016, 6, 48), mat(0xd9835a, { gloss: true }));  // painted terracotta band
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.117; rim.scale.z = 0.6;
   const holder = new THREE.Group();   // slices live here
   holder.position.y = PLATE_TOP;
   group.add(dish, rim, holder);

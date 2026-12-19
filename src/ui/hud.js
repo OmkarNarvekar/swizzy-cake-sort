@@ -17,9 +17,9 @@ export function createHud(root, { onBooster, onHome, getView }) {
   const mult = h('span', { class: 'chip mult', style: 'display:none' }, 'x1');
   const fev = h('span', { class: 'chip fev', style: 'display:none' }, 'FEVER');
   const coinsTxt = h('span', {}, '0');
-  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, fev));
+  const coins = h('div', { class: 'coins' }, coinIco(), coinsTxt);
+  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, coins, fev));
   const home = h('button', { class: 'icon-btn corner left', 'aria-label': 'Menu', onclick: () => { sfx.play('button'); onHome(); } }, '🏠');
-  const coins = h('div', { class: 'corner right coins' }, coinIco(), coinsTxt);
   const btns = {};
   const bar = h('div', { class: 'boosters' }, ...BOOSTERS.map((b) => {
     const n = h('span', { class: 'n' }, '0');
@@ -27,8 +27,8 @@ export function createHud(root, { onBooster, onHome, getView }) {
     btns[b.id] = { el, n };
     return el;
   }));
-  const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, coins, bar);
-  [home, coins, bar].forEach((e) => { e.style.pointerEvents = 'auto'; });
+  const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, bar);
+  [home, bar].forEach((e) => { e.style.pointerEvents = 'auto'; });
   let banner = null;
   let shownScore = 0, scoreTarget = 0;
   let lit = new Array(6).fill(false), feverOn = false;

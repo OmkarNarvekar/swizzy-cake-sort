@@ -9,8 +9,9 @@ import { createParticles } from './particles.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
+const SZ = M.CELL * 1.16; // rows a little further apart: uses the tall phone screen
 const BW = cols * S + 0.34;
-const BD = rows * S + 0.34;
+const BD = rows * SZ + 0.34;
 const TRAY_Z = BD / 2 + 1.2;
 const STREAM_Z = -BD / 2 - 1.55;
 const GROUND_Y = -0.26;
@@ -18,11 +19,11 @@ const key = ([c, r]) => c + ',' + r;
 
 // Scene themes (picked in Settings). pattern: optional tiled ground texture.
 export const THEMES = {
-  sunset:  { name: 'Sunset', bg: 0xff9e7a, ground: 0xffb38a, water: 0x7fe0ff, css: 'linear-gradient(180deg,#ff8a7a,#ffc48a)' },
-  picnic:  { name: 'Picnic', bg: 0x8fd6ff, ground: 0xffffff, water: 0x5fc8f5, pattern: 'gingham', css: '#8fd6ff' },
-  twilight:{ name: 'Twilight', bg: 0x3a2a63, ground: 0x4a3580, water: 0x7a9bff, css: 'linear-gradient(180deg,#2c2152,#4a3580)' },
-  sky:     { name: 'Sky', bg: 0x7cc8ff, ground: 0x9fd8ff, water: 0xe8f8ff, css: '#7cc8ff' },
-  teal:    { name: 'Teal', bg: 0x24505a, ground: 0x2b5d66, water: 0x6fd3e6, css: '#24505a' },
+  sunset:  { name: 'Sunset', bg: 0xff9e7a, ground: 0xffb38a, water: 0x4fb8e0, css: 'linear-gradient(180deg,#ff8a7a,#ffc48a)' },
+  picnic:  { name: 'Picnic', bg: 0x8fd6ff, ground: 0xffffff, water: 0x3fa9e0, pattern: 'gingham', css: '#8fd6ff' },
+  twilight:{ name: 'Twilight', bg: 0x3a2a63, ground: 0x4a3580, water: 0x5a72d6, css: 'linear-gradient(180deg,#2c2152,#4a3580)' },
+  sky:     { name: 'Sky', bg: 0x7cc8ff, ground: 0x9fd8ff, water: 0x4f9fe0, css: '#7cc8ff' },
+  teal:    { name: 'Teal', bg: 0x24505a, ground: 0x2b5d66, water: 0x3fa6bf, css: '#24505a' },
 };
 function ginghamTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -34,7 +35,7 @@ function ginghamTexture() {
   t.magFilter = THREE.NearestFilter;
   return t;
 }
-export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * S);
+export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * SZ);
 const trayPos = (i) => new THREE.Vector3((i - 1) * 1.62, 0, TRAY_Z);
 const lerp = (a, b, t) => a + (b - a) * t;
 const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
@@ -112,13 +113,21 @@ export class ThreeView {
     this.boardGroup.add(shelf);
 
     // stream for swan boats
-    const water = (this.water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), new THREE.MeshStandardMaterial({ color: 0x6fd3e6, roughness: 0.25 })));
+    // Flat, cartoon water: unlit colour, darker banks, chunky white wave dashes.
+    const water = (this.water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), new THREE.MeshBasicMaterial({ color: 0x4fb3d9 })));
     water.rotation.x = -Math.PI / 2; water.position.set(0, GROUND_Y + 0.01, STREAM_Z);
     s.add(water);
+    this.banks = [];
+    for (const dz of [-0.8, 0.8]) {
+      const bank = new THREE.Mesh(new THREE.PlaneGeometry(40, 0.12), new THREE.MeshBasicMaterial({ color: 0x2f7fa8 }));
+      bank.rotation.x = -Math.PI / 2; bank.position.set(0, GROUND_Y + 0.015, STREAM_Z + dz);
+      s.add(bank); this.banks.push(bank);
+    }
     this.ripples = [];
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (let i = 0; i < 9; i++) {
-      const rp = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.5, 2, 6), M.mat(0xffffff, { roughness: 0.2, transparent: true, opacity: 0.7 }));
-      rp.rotation.z = Math.PI / 2; rp.rotation.y = 0;
+      const rp = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.07), dashMat);
+      rp.rotation.x = -Math.PI / 2;
       rp.position.set(-10 + i * 2.4, GROUND_Y + 0.02, STREAM_Z + (i % 3 - 1) * 0.4);
       s.add(rp); this.ripples.push(rp);
     }
@@ -159,6 +168,8 @@ export class ThreeView {
     gm.map = th.pattern === 'gingham' ? (this.gingham ||= ginghamTexture()) : null;
     gm.needsUpdate = true;
     this.water.material.color.setHex(th.water);
+    const bank = new THREE.Color(th.water).multiplyScalar(0.62);
+    for (const b of this.banks) b.material.color.copy(bank);
     document.body.style.background = th.css;
   }
 
@@ -245,7 +256,8 @@ export class ThreeView {
       }
       place(hi);
       const b = bounds();
-      const shift = ((b.maxY + b.minY) / 2 - (top + bottom) / 2);
+      // game: pin the scene to the top (no dead space above the stream); menu: centre it
+      const shift = this.mode === 'menu' ? ((b.maxY + b.minY) / 2 - (top + bottom) / 2) : (b.maxY - top * 0.985);
       const visH = 2 * hi * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       target.addScaledVector(up, shift * visH / 2);
     }
@@ -270,7 +282,7 @@ export class ThreeView {
     return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), hit) ? hit : null;
   }
   cellAtWorld(p, tol = 0.62) {
-    const c = Math.round(p.x / S + (cols - 1) / 2), r = Math.round(p.z / S + (rows - 1) / 2);
+    const c = Math.round(p.x / S + (cols - 1) / 2), r = Math.round(p.z / SZ + (rows - 1) / 2);
     if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
     const cp = cellPos(c, r);
     return Math.hypot(cp.x - p.x, cp.z - p.z) <= S * tol ? [c, r] : null;
