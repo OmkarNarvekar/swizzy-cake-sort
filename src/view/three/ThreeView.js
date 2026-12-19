@@ -8,6 +8,8 @@ import * as M from './models.js';
 import { createComicPass } from './comic.js';
 import { CAT_ACTS } from './catActs.js';
 import { dressCat, animateOutfit } from './wardrobe.js';
+const CAT_PAL = { oreo: { fur: 0x232228, white: 0xfdfbf7 }, pixie: { fur: 0xe8893a, white: 0xfffaf2, patch: 0x3a2618, earTip: 0x2a1c14, tailTip: 0x3a2618 } };
+const STYLE_KEY = () => M.STYLE;
 import { createParticles } from './particles.js';
 
 const { cols, rows } = CONFIG.board;
@@ -183,8 +185,8 @@ export class ThreeView {
 
     // the cats
     const catZ = -BD / 2 - 0.55;
-    this.oreo = M.makeCat({ fur: 0x232228, white: 0xfdfbf7 });
-    this.pixie = M.makeCat({ fur: 0xe8893a, white: 0xfffaf2, patch: 0x3a2618, earTip: 0x2a1c14, tailTip: 0x3a2618 });
+    this.oreo = M.makeCat(CAT_PAL.oreo);
+    this.pixie = M.makeCat(CAT_PAL.pixie);
     this.oreo.userData.home = new THREE.Vector3(-1.65, GROUND_Y, catZ);
     this.pixie.userData.home = new THREE.Vector3(1.65, GROUND_Y, catZ);
     for (const cat of [this.oreo, this.pixie]) {
@@ -202,6 +204,37 @@ export class ThreeView {
   }
 
   /** Put an outfit on Oreo or Pixie: { head, face, neck } item ids. */
+  /** A little portrait of a cat wearing one item, for the shop (data URL, cached). */
+  outfitThumb(who, slot, id) {
+    const key = STYLE_KEY() + who + slot + id;
+    this.thumbs ??= new Map();
+    if (this.thumbs.has(key)) return this.thumbs.get(key);
+    if (!this.thumbKit) {
+      const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      r.setPixelRatio(2); r.setSize(96, 96); r.outputColorSpace = THREE.SRGBColorSpace;
+      const sc = new THREE.Scene();
+      sc.add(new THREE.HemisphereLight(0xffffff, 0xffe2c8, 1.9));
+      const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2, 4, 5); sc.add(d);
+      const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+      const cats = { oreo: M.makeCat(CAT_PAL.oreo), pixie: M.makeCat(CAT_PAL.pixie) };
+      Object.values(cats).forEach((c) => { c.visible = false; sc.add(c); });
+      this.thumbKit = { r, sc, cam, cats };
+    }
+    const { r, sc, cam, cats } = this.thumbKit;
+    const cat = cats[who];
+    Object.values(cats).forEach((c) => { c.visible = c === cat; });
+    dressCat(cat, { [slot]: id });
+    // frame: hats/glasses on the face, neckwear on the chest, back items from behind
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)] }[id === 'tutu' ? 'tutu' : slot];
+    cam.position.copy(shot[0]); cam.lookAt(shot[1]);
+    r.render(sc, cam);
+    const url = r.domElement.toDataURL('image/png');
+    dressCat(cat, {});
+    this.thumbs.set(key, url);
+    return url;
+  }
+
   setOutfit(who, outfit) { const c = who === 'oreo' ? this.oreo : this.pixie; if (c) dressCat(c, outfit); }
   setPlateStyle(style) { M.setPlateStyle(style); }
 

@@ -161,14 +161,16 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 .k-moon { position: absolute; left: 14px; top: 18px; width: 26px; height: 26px; border-radius: 50%; background: #fff6c8; box-shadow: 0 0 14px #fff6c8; }
 .k-shelf { position: absolute; top: calc(var(--st) + 96px); left: 16px; display: flex; gap: 6px; padding: 0 8px 4px; border-bottom: 8px solid #9a5e34; font-size: 24px; filter: drop-shadow(0 3px 0 rgba(0,0,0,.15)); }
 .k-counter { position: absolute; left: 0; right: 0; bottom: 120px; height: 26px; background: linear-gradient(180deg, #e9d2b0, #d1b48c); box-shadow: 0 -4px 0 #f6e8d2, 0 6px 0 #8a5530; }
-.k-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: repeating-linear-gradient(90deg, #a7683d 0 58px, #8d5430 58px 61px), #a7683d; box-shadow: inset 0 10px 14px rgba(0,0,0,.25); display: flex; justify-content: center; align-items: center; padding-bottom: var(--sb); }
-.floor-door { position: relative; width: 84px; height: 92px; border-radius: 4px; cursor: pointer; background: repeating-linear-gradient(90deg, #a7683d 0 58px, #8d5430 58px 61px); box-shadow: inset 0 0 0 2px #6e3f1e, inset 0 0 0 4px rgba(0,0,0,.08); transform-origin: left center; transition: transform .5s cubic-bezier(.3,1.4,.5,1); }
-.floor-door .ring { position: absolute; right: 9px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; border: 3px solid #d8b35a; box-shadow: 0 1px 0 #6e3f1e; }
+.k-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: repeating-linear-gradient(90deg, #a7683d 0 58px, #8d5430 58px 61px) center top / 61px 100% repeat-x, #a7683d; box-shadow: inset 0 10px 14px rgba(0,0,0,.25); display: flex; justify-content: center; align-items: center; padding-bottom: var(--sb); }
+.floor-door { position: relative; width: 122px; height: 84px; border-radius: 3px; cursor: pointer; background: repeating-linear-gradient(90deg, #a7683d 0 58px, #8d5430 58px 61px) center top / 61px 100% repeat-x, #a7683d; box-shadow: inset 0 0 0 1.5px rgba(70,38,16,.55), inset 0 2px 0 rgba(255,220,170,.18); transform-origin: left center; transition: transform .5s cubic-bezier(.3,1.4,.5,1); }
+.floor-door::before, .floor-door::after { content: ''; position: absolute; left: -3px; width: 10px; height: 6px; border-radius: 2px; background: #8a7350; box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+.floor-door::before { top: 12px; } .floor-door::after { bottom: 12px; }
+.floor-door .ring { position: absolute; right: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; border: 2.5px solid #c9a24e; box-shadow: 0 1px 0 rgba(70,38,16,.6); }
 .floor-door.knock { animation: knock .18s; }
 @keyframes knock { 30% { transform: translateX(2px) scale(.98); } 60% { transform: translateX(-1px); } }
-.floor-door.open { transform: perspective(400px) rotateY(-105deg); box-shadow: inset 0 0 0 2px #6e3f1e, -10px 0 30px #000a; }
+.floor-door.open { transform: perspective(400px) rotateY(-105deg); box-shadow: inset 0 0 0 1.5px rgba(70,38,16,.55), -10px 0 30px #000a; }
 .k-floor { perspective: 400px; }
-.door-hole { background: radial-gradient(#3a2414, #120a05); border-radius: 4px; perspective: 400px; box-shadow: inset 0 0 0 2px #6e3f1e; }
+.door-hole { background: radial-gradient(#3a2414, #120a05); border-radius: 3px; perspective: 400px; }
 .k-card { position: relative; z-index: 2; width: min(360px, 90vw); margin-bottom: 110px; background: var(--cream); border-radius: 26px; padding: 18px 18px 16px; box-shadow: 0 8px 0 #d9bf9c, 0 18px 40px rgba(0,0,0,.25); text-align: left; max-height: calc(100vh - 260px); overflow: auto; touch-action: pan-y; }
 .k-card h2 { margin: 0 0 8px; text-align: center; font: 900 26px var(--font); color: var(--navy); }
 .set-label { font: 900 12px var(--font); color: #a08a72; letter-spacing: 1.5px; text-transform: uppercase; margin: 12px 2px 6px; }
@@ -261,3 +263,18 @@ body.comic .btn, body.comic .score, body.comic .fx, body.comic .menu .sub { lett
 body.comic .cos-tile, body.comic .stab, body.comic .ssub { border: 3px solid var(--cink) !important; box-shadow: 3px 3px 0 var(--cink) !important; }
 .boost { width: 56px; height: 54px; }
 .boosters { gap: 8px !important; }
+
+/* shop: booster rows (own class; .boosters belongs to the in-game HUD) */
+.boost-list { display: flex; flex-direction: column; gap: 8px; }
+.boost-row { display: grid; grid-template-columns: 60px 1fr auto; align-items: center; gap: 10px; width: 100%; background: #fff; border-radius: 16px; padding: 8px 12px 8px 8px; box-shadow: 0 3px 0 #e6cfb3; color: var(--navy); text-align: left; }
+.boost-row:active { transform: translateY(2px); }
+.boost-row .bi { position: relative; width: 52px; height: 52px; display: grid; place-items: center; background: #fff4e4; border-radius: 14px; }
+.boost-row .bi .own { position: absolute; top: -6px; right: -8px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--pink); color: #fff; font: 900 12px/22px var(--font); padding: 0 5px; text-align: center; }
+.boost-row .nm { font: 900 16px var(--font); }
+.boost-row .sm { font: 800 12px var(--font); color: #a08466; }
+.boost-row .tag { font: 900 14px var(--font); padding: 7px 12px; border-radius: 99px; background: var(--navy); color: #fff; display: inline-flex; align-items: center; gap: 3px; }
+.boost-row .tag.poor { opacity: .55; }
+.boost-row .tag .coin-ico { width: 15px; height: 15px; }
+body.comic .boost-row { border: 3px solid var(--cink) !important; box-shadow: 3px 3px 0 var(--cink) !important; }
+.cos-tile .art:has(.thumb) { height: 76px; }
+.cos-tile .thumb { width: 76px; height: 76px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #fff6ea, #f6e3cc); display: block; }

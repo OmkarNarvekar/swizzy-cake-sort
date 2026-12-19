@@ -5,7 +5,7 @@
 import { h, coinIco } from './dom.js';
 import { boosterIcon, icon } from './icons.js';
 import { CONFIG } from '../content/config.js';
-import { OUTFITS, PLATES, SCENE_PRICES } from '../content/cosmetics.js';
+import { WARDROBE, OUTFIT_SLOTS, PLATES, SCENE_PRICES } from '../content/cosmetics.js';
 import { sfx } from '../core/audio.js';
 
 const BOOSTERS = [
@@ -15,10 +15,9 @@ const BOOSTERS = [
   { id: 'swan', name: 'Swan Lift', desc: 'Clear a flavour' },
   { id: 'avalanche', name: 'Cat Avalanche', desc: 'Clear the board!' },
 ];
-const SLOTS = [['head', 'Hats'], ['face', 'Glasses'], ['neck', 'Neckwear']];
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
-export function openShop(root, { save, persist, themes, onOutfit, onPlate, onTheme, onChange }) {
+export function openShop(root, { save, persist, themes, onOutfit, onPlate, onTheme, onChange, thumb }) {
   const cos = save.cosmetics;
   let tab = 'boosters', sub = 'oreo', pending = null;
   const coinsTxt = h('span', {}, save.coins);
@@ -47,22 +46,28 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onThe
   }
 
   function renderBoosters() {
-    return h('div', { class: 'cos-grid boosters' }, ...BOOSTERS.map((b) => {
+    return h('div', { class: 'boost-list' }, ...BOOSTERS.map((b) => {
       const price = CONFIG.prices[b.id];
-      return h('button', { class: 'cos-tile', onclick: () => {
+      return h('button', { class: 'boost-row', onclick: () => {
         if (!pay(price)) { render(); return; }
-        save.boosters[b.id] = (save.boosters[b.id] || 0) + 1; persist(); render();
-      } }, h('div', { class: 'art' }, boosterIcon(b.id, 46), h('span', { class: 'own' }, save.boosters[b.id] || 0)),
-      h('div', { class: 'nm' }, b.name), h('div', { class: 'sm' }, b.desc),
+        save.boosters[b.id] = (save.boosters[b.id] || 0) + 1; persist(); flash('+1 ' + b.name); render();
+      } }, h('div', { class: 'bi' }, boosterIcon(b.id, 44), h('span', { class: 'own' }, save.boosters[b.id] || 0)),
+      h('div', { class: 'bt' }, h('div', { class: 'nm' }, b.name), h('div', { class: 'sm' }, b.desc)),
       h('div', { class: 'tag price' + (save.coins < price ? ' poor' : '') }, coinIco(), ' ' + price));
     }));
   }
 
+  function outfitArt(who, o) {
+    let url = null;
+    try { url = thumb?.(who, o.slot, o.id); } catch { url = null; }
+    return url ? h('img', { class: 'thumb', src: url, alt: '' }) : h('span', { class: 'emo' }, '✨');
+  }
+
   function renderOutfits(who) {
     const fit = cos[who];
-    return h('div', {}, ...SLOTS.map(([slot, label]) => h('div', { class: 'cos-sec' }, h('div', { class: 'cos-h' }, label),
-      h('div', { class: 'cos-grid' }, ...OUTFITS.filter((o) => o.slot === slot).map((o) => tile({
-        key: who + ':' + o.id, art: h('span', { class: 'emo' }, o.icon), name: o.name, price: o.price,
+    return h('div', {}, ...OUTFIT_SLOTS.map(([slot, label]) => h('div', { class: 'cos-sec' }, h('div', { class: 'cos-h' }, label),
+      h('div', { class: 'cos-grid' }, ...WARDROBE[who].filter((o) => o.slot === slot).map((o) => tile({
+        key: who + ':' + o.id, art: outfitArt(who, o), name: o.name, price: o.price,
         owned: !!cos.owned[who + ':' + o.id], active: fit[slot] === o.id,
         onBuy: () => { cos.owned[who + ':' + o.id] = true; fit[slot] = o.id; onOutfit(who, fit); },
         onUse: () => { fit[slot] = fit[slot] === o.id ? null : o.id; persist(); onOutfit(who, fit); },
