@@ -18,7 +18,7 @@ const stage = document.getElementById('stage');
 const ui = document.getElementById('ui');
 let save = loadSave();
 if (save.muted && save.settings.sfx) { save.settings.sfx = false; save.muted = false; } // migrate old mute flag
-function applySettings(st) { sfx.setMuted(!st.sfx); sfx.setVolume(st.volume); if (view) view.reduceMotion = st.reduceMotion; }
+function applySettings(st) { if (view) view.setTheme(st.theme); sfx.setMuted(!st.sfx); sfx.setVolume(st.volume); if (view) view.reduceMotion = st.reduceMotion; }
 const persist = () => saveSave(save);
 
 const view = new DefaultView();

@@ -2,6 +2,7 @@
 import { h } from './dom.js';
 import { sfx } from '../core/audio.js';
 import { confirmPanel } from './panels.js';
+import { THEMES } from '../view/three/ThreeView.js';
 
 export const STYLES = [
   { id: 'cel3d', name: 'Cel 3D', ready: true },
@@ -26,6 +27,9 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     onclick: () => { if (!st.ready) return; s().style = st.id; apply(); sfx.play('button'); },
   }, st.name, st.ready ? null : h('small', {}, 'soon')));
 
+  const themeIds = Object.keys(THEMES);
+  const themeBtns = themeIds.map((id) => h('button', { class: 'seg swatch', style: `background:${THEMES[id].css}`, onclick: () => { s().theme = id; apply(); sfx.play('button'); } }, THEMES[id].name));
+
   // trapdoor in the floorboards: tap 3 times
   const door = h('div', { class: 'floor-door', 'aria-hidden': 'true' }, h('span', { class: 'ring' }));
   let taps = 0, timer = 0;
@@ -46,6 +50,8 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
       h('h2', {}, '⚙️ Settings'),
       h('div', { class: 'set-label' }, 'Art style'),
       h('div', { class: 'segs' }, ...styleBtns),
+      h('div', { class: 'set-label' }, 'Scene'),
+      h('div', { class: 'segs wrap' }, ...themeBtns),
       sound.el,
       h('div', { class: 'set-row' }, h('div', {}, 'Volume'), vol),
       motion.el,
@@ -70,6 +76,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     motion.sw.classList.toggle('on', st.reduceMotion);
     vol.value = Math.round(st.volume * 100);
     styleBtns.forEach((b, i) => b.classList.toggle('on', STYLES[i].id === st.style));
+    themeBtns.forEach((b, i) => b.classList.toggle('on', themeIds[i] === st.theme));
     onChange(st);
     if (save) persist();
   }
