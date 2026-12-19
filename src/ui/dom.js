@@ -1,5 +1,6 @@
 // Tiny DOM helpers + shared art (neon sign, coin icon, cat faces).
 import { WORD } from '../game/letters.js';
+import { sfx } from '../core/audio.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -17,6 +18,11 @@ export const coinIco = () => h('span', { class: 'coin-ico' });
 /** Neon SWIZZY sign. lit: boolean[6] */
 export function createSign(lit = new Array(6).fill(true)) {
   const el = h('div', { class: 'sign' }, ...WORD.split('').map((ch, i) => h('span', { class: 'l c' + (i % 3) + (lit[i] ? ' on' : '') }, ch)));
+  // Tap the sign: arcade jingle and a chase of lights across the letters.
+  el.addEventListener('pointerdown', () => {
+    sfx.unlock(); sfx.play('sign');
+    [...el.children].forEach((l, i) => setTimeout(() => { l.classList.remove('flash'); void l.offsetWidth; l.classList.add('flash'); }, i * 55));
+  });
   return {
     el,
     letters: [...el.children],

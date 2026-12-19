@@ -1,5 +1,6 @@
 // Modal panels: game over, Cake Book, shop, confirm.
 import { h, coinIco } from './dom.js';
+import { boosterIcon, icon } from './icons.js';
 import { CONFIG } from '../content/config.js';
 import { FLAVOURS, STAMPS } from '../content/flavours.js';
 import { sfx } from '../core/audio.js';
@@ -49,7 +50,7 @@ export function cakeBookPanel(root, save) {
   }));
   const stamps = h('div', { class: 'stamps' }, ...STAMPS.map((s) => h('div', { class: 'stamp' + (save.book[s.id] ? ' got' : '') }, (save.book[s.id] ? '⭐ ' + s.name : '🔒 ' + s.hint))));
   let close;
-  const panel = h('div', { class: 'panel' }, h('h2', {}, '📖 Cake Book'), book, h('h2', { style: 'font-size:20px;margin-top:12px' }, 'Stamps'), stamps,
+  const panel = h('div', { class: 'panel' }, h('h2', {}, icon('book', 30), ' Cake Book'), book, h('h2', { style: 'font-size:20px;margin-top:12px' }, 'Stamps'), stamps,
     h('div', { class: 'btns', style: 'margin-top:14px' }, btn('light', 'Close', () => close())));
   close = modal(root, panel, () => {});
   return close;
@@ -61,7 +62,7 @@ export function shopPanel(root, save, { onBuy }) {
   const tiles = items.map((it) => {
     const own = h('span', { class: 'n' }, '0');
     const buy = h('button', { class: 'btn small', onclick: () => { if (onBuy(it.id)) { sfx.play('coin'); refresh(); } else sfx.play('clear'); } }, coinIco(), ' ' + CONFIG.prices[it.id]);
-    return { it, own, buy, el: h('div', { class: 'shop-tile' }, h('div', { class: 'ic' }, it.ico, own), buy) };
+    return { it, own, buy, el: h('div', { class: 'shop-tile' }, h('div', { class: 'ic' }, boosterIcon(it.id, 52), own), buy) };
   });
   function refresh() {
     coins.textContent = save.coins;
@@ -69,7 +70,7 @@ export function shopPanel(root, save, { onBuy }) {
   }
   let close;
   const panel = h('div', { class: 'panel' },
-    h('h2', {}, '🛒 Shop'),
+    h('h2', {}, icon('shop', 30), ' Shop'),
     h('div', { class: 'note' }, h('span', { class: 'coins' }, coinIco(), coins)),
     h('div', { class: 'shop-tiles' }, ...tiles.map((t) => t.el)),
     h('div', { class: 'btns', style: 'margin-top:14px' }, btn('light', 'Close', () => close())));
@@ -120,12 +121,12 @@ export function recordsPanel(root, save) {
   const rows = days.length
     ? days.slice(0, 60).map(([d, v]) => h('div', { class: 'day' + (topDay?.d === d ? ' top' : '') },
         h('div', { class: 'dd' }, (topDay?.d === d ? '👑 ' : '') + fmtDay(d)),
-        h('div', { class: 'ds' }, h('b', {}, v.best.toLocaleString()), v.daily ? h('span', {}, ` · 🍰 ${v.daily.toLocaleString()}`) : null),
+        h('div', { class: 'ds' }, h('b', {}, v.best.toLocaleString()), v.daily ? h('span', {}, ' · ', icon('cake', 16), ` ${v.daily.toLocaleString()}`) : null),
         h('div', { class: 'dm' }, `${v.runs} runs · ${v.cakes} cakes · x${v.combo} combo · ${v.swizzys} SWIZZY`)))
     : [h('div', { class: 'note' }, 'No runs yet. Go bake something!')];
 
   let close;
-  const panel = h('div', { class: 'panel' }, h('h2', {}, '🏆 Records'), favLine, stats,
+  const panel = h('div', { class: 'panel' }, h('h2', {}, icon('trophy', 30), ' Records'), favLine, stats,
     h('h2', { style: 'font-size:20px;margin-top:6px' }, 'Daily bests'), h('div', { class: 'days' }, ...rows),
     h('div', { class: 'btns', style: 'margin-top:14px' }, btn('light', 'Close', () => close())));
   close = modal(root, panel, () => {});

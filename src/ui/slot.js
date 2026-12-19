@@ -1,5 +1,6 @@
 // The secret trapdoor slot machine.
 import { h, createSign, catFace, coinIco } from './dom.js';
+import { boosterIcon, icon } from './icons.js';
 import { SLOT } from '../content/slot.js';
 import { spin, spinsAvailable, useSpin } from '../game/slotlogic.js';
 import { createRng } from '../core/rng.js';
@@ -8,7 +9,8 @@ import { sfx } from '../core/audio.js';
 
 const EMOJI = { cake: '🍰', coin: '🪙', hammer: '🔨', shuffle: '🔀', swap: '🔁', swan: '🦢' };
 const SYM_H = 96;
-const symEl = (s) => h('div', { class: 'sym' }, s === 'oreo' || s === 'pixie' ? h('img', { src: catFace(s), alt: s }) : EMOJI[s]);
+const symEl = (s) => h('div', { class: 'sym' }, s === 'oreo' || s === 'pixie' ? h('img', { src: catFace(s), alt: s }) : (s in TOOLS ? boosterIcon(s, 44) : s === 'coin' ? coinIco() : icon(s, 44)));
+const TOOLS = { hammer: 1, shuffle: 1, swap: 1 };
 
 export function createSlot(root, { getSave, persist, onBack }) {
   const rng = createRng();
@@ -23,7 +25,7 @@ export function createSlot(root, { getSave, persist, onBack }) {
   const coins = h('span');
   const lever = h('button', { class: 'btn lever', onclick: () => doSpin() }, 'SPIN!');
   const el = h('div', { class: 'screen slot' },
-    h('button', { class: 'icon-btn corner left', onclick: () => { sfx.play('button'); onBack(); } }, '⬅'),
+    h('button', { class: 'icon-btn corner left', onclick: () => { sfx.play('button'); onBack(); } }, icon('back', 26)),
     h('div', { class: 'corner right coins' }, coinIco(), coins),
     createSign().el, cats,
     h('div', { class: 'machine' }, h('div', { class: 'reels' }, ...reels.map((r) => r.el))),

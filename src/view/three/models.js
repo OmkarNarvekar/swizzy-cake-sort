@@ -10,10 +10,24 @@ export const PLATE_TOP = 0.055;
 export const GAP = 0.035;          // gap between wedges until a cake completes
 const ARC = Math.PI / 3;
 
+// ---------- art style ----------
+// 'cel3d' (glossy 3D) or 'comic' (flat toon bands + ink pass). Set before the view is built.
+export let STYLE = 'cel3d';
+export function setStyle(s) { STYLE = s === 'comic' ? 'comic' : 'cel3d'; }
+
 // ---------- shared caches ----------
 const matCache = new Map();
 export function mat(color, opts = {}) {
   const k = color + JSON.stringify(opts);
+  if (!matCache.has(k) && STYLE === 'comic') {
+    const { transparent, opacity, side, emissive } = opts;
+    const o = { gradientMap: comicRamp() };
+    if (transparent) o.transparent = true;
+    if (opacity != null) o.opacity = opacity;
+    if (side != null) o.side = side;
+    if (emissive != null) o.emissive = emissive;
+    matCache.set(k, new THREE.MeshToonMaterial({ color, ...o }));
+  }
   if (!matCache.has(k)) {
     // Glossy candy look for props; characters use toon() instead.
     const { gloss, ...rest } = opts;
@@ -27,6 +41,15 @@ export function mat(color, opts = {}) {
 // Cel-shaded material (3 soft bands) for characters, plus a light "inked" outline.
 let toonRamp = null;
 const toonCache = new Map();
+let comicRampTex = null;
+function comicRamp() {   // two hard bands: lit and shadow, like flat print colours
+  if (!comicRampTex) {
+    comicRampTex = new THREE.DataTexture(new Uint8Array([170, 170, 170, 255, 255, 255, 255, 255]), 2, 1);
+    comicRampTex.minFilter = comicRampTex.magFilter = THREE.NearestFilter;
+    comicRampTex.needsUpdate = true;
+  }
+  return comicRampTex;
+}
 export function toon(color, opts = {}) {
   if (!toonRamp) {
     toonRamp = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 215, 215, 215, 255, 255, 255, 255, 255]), 3, 1);
@@ -34,7 +57,7 @@ export function toon(color, opts = {}) {
     toonRamp.needsUpdate = true;
   }
   const k = color + JSON.stringify(opts);
-  if (!toonCache.has(k)) toonCache.set(k, new THREE.MeshToonMaterial({ color, gradientMap: toonRamp, ...opts }));
+  if (!toonCache.has(k)) toonCache.set(k, new THREE.MeshToonMaterial({ color, gradientMap: STYLE === 'comic' ? comicRamp() : toonRamp, ...opts }));
   return toonCache.get(k);
 }
 const OUTLINE = new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.BackSide });   // light border (cats)
@@ -172,7 +195,7 @@ export function dressSlice(root, s) {
   sponge.castShadow = true;
   const cream = new THREE.Mesh(G.cream, mat(0xfff8ec));
   cream.position.y = SPONGE_H * 0.45;
-  const frost = new THREE.Mesh(G.frost, gold ? mat(0xffc93c, { metalness: 0.55, roughness: 0.28, emissive: 0x553300 }) : mat(fl.frosting, { gloss: true }));
+  const frost = new THREE.Mesh(G.frost, gold ? mat(0xffc93c, { metalness: 0.55, roughness: 0.28, emissive: 0x553300 }) : mat(fl.frosting, { roughness: 0.55 }));
   frost.position.y = SPONGE_H;
   frost.castShadow = true;
   body.add(sponge, cream, frost);
@@ -298,7 +321,7 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   tailLine.userData.noOutline = true; tailPivot.add(tailLine);
   if (tailTip) part(G.ball, tailTip, [0.08, 0.1, 0.08], [0.4, 0.76, -0.1], tailPivot);
 
-  addOutlines(rig);
+  if (STYLE !== 'comic') addOutlines(rig);
   cat.userData = { rig, head, eyes, ears, tailPivot, body, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10 };
   return cat;
 }
@@ -333,6 +356,7 @@ function badgeLabel(text) {
 export function makeSwan({ gold = false } = {}) {
   const G = geo();
   const g = new THREE.Group();
+  g.userData.isSwan = true;
   const white = gold ? 0xffcf3d : 0xffffff;
   const shade = gold ? 0xf2b400 : 0xeef3ff;
   const o = gold ? { roughness: 0.3, metalness: 0.5, emissive: 0x442a00 } : { roughness: 0.55 };

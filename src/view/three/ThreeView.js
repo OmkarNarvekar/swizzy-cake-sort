@@ -5,6 +5,7 @@ import { sfx } from '../../core/audio.js';
 import { CONFIG } from '../../content/config.js';
 import { FLAVOUR } from '../../content/flavours.js';
 import * as M from './models.js';
+import { createComicPass } from './comic.js';
 import { createParticles } from './particles.js';
 
 const { cols, rows } = CONFIG.board;
@@ -51,6 +52,7 @@ export class ThreeView {
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.12;
     container.appendChild(r.domElement);
+    this.comic = M.STYLE === 'comic' ? createComicPass(r) : null;
 
     const scene = (this.scene = new THREE.Scene());
     scene.background = new THREE.Color(0x24505a);
@@ -60,9 +62,9 @@ export class ThreeView {
     this.camBase = new THREE.Vector3();
     this.shake = 0;
 
-    scene.add(new THREE.HemisphereLight(0xfff6ec, 0x8a6a58, 1.7));
-    const sun = new THREE.DirectionalLight(0xfff8ef, 2.6);
-    sun.position.set(3.5, 11, 6);
+    scene.add(new THREE.HemisphereLight(0xfff6ec, 0xb89a88, 2.3));
+    const sun = new THREE.DirectionalLight(0xfff8ef, 1.7);
+    sun.position.set(0.6, 12, 5);   // near-overhead, so a cake looks the same in every cell
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 30 });
@@ -70,11 +72,11 @@ export class ThreeView {
     sun.shadow.bias = -0.0015;
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0xfff0d8, 1.6); // back light: bright edges make things pop
+    const rim = new THREE.DirectionalLight(0xfff0d8, 0.7); // back light: bright edges make things pop
     rim.position.set(0, 7, -10);
     scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.8);
-    fill.position.set(-2, 6, 12);
+    const fill = new THREE.DirectionalLight(0xffffff, 1.0);
+    fill.position.set(0, 6, 12);
     scene.add(fill);
     this.buildScenery();
     this.particles = createParticles(scene);
@@ -182,12 +184,9 @@ export class ThreeView {
     ped.position.y = 0.25; ped.castShadow = ped.receiveShadow = true;
     const band = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.05, 8, 48), M.mat(0xff3d8b, { gloss: true }));
     band.rotation.x = Math.PI / 2; band.position.y = 0.42;
-    const flav = ['strawberry', 'mango', 'lemon', 'mint', 'blueberry', 'ube'];
-    const cake = M.makePlate({ id: -100, slices: flav.map((f, i) => ({ id: -101 - i, f })) });
-    cake.userData.slices.forEach((sl) => M.setGap(sl, 0));
-    cake.scale.setScalar(1.75); cake.position.y = 0.5;
-    const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), M.mat(0xe0143c, { gloss: true }));
-    cherry.position.y = 0.5 + 1.75 * (M.PLATE_TOP + M.SPONGE_H + M.FROST_H) + 0.12; cherry.castShadow = true;
+    const cake = this.makeShowCake(['strawberry', 'mango', 'lemon', 'mint', 'blueberry', 'ube']);
+    const cherry = (this.showCherry = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), M.mat(0xe0143c, { gloss: true })));
+    cherry.position.y = this.cherryY = 0.5 + 1.75 * (M.PLATE_TOP + M.SPONGE_H + M.FROST_H) + 0.12; cherry.castShadow = true;
     g.add(ped, band, cake, cherry);
     this.showCake = cake;
     this.floaters = ['oreo', 'pixie', 'raspberry', 'pistachio', 'bubblegum', 'peach'].map((f, i) => {
@@ -201,6 +200,133 @@ export class ThreeView {
   }
 
   /** 'menu' shows the showcase; 'game' shows the board. */
+  makeShowCake(flav) {
+    const base = -1000 - (this.cakeN = (this.cakeN || 0) + 1) * 10;
+    const cake = M.makePlate({ id: base, slices: flav.map((f, i) => ({ id: base - 1 - i, f })) });
+    cake.userData.slices.forEach((sl) => M.setGap(sl, 0));
+    cake.scale.setScalar(1.75); cake.position.y = 0.5; cake.userData.baseScale = 1.75;
+    return cake;
+  }
+
+  // ---------------- tap-to-play ambience ----------------
+  /** Tap on the 3D scene: cats, swans, the title cake and its floating slices react. Returns true if something was hit. */
+  poke(x, y) {
+    const ndc = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const cands = [...this.cats.filter((c) => c.visible), ...this.scene.children.filter((o) => o.userData.isSwan)];
+    if (this.showcase?.visible) cands.push(...this.floaters.filter((f) => !f.userData.popped), this.showcase);
+    const hit = this.raycaster.intersectObjects(cands, true).find((h) => h.object.visible);
+    if (!hit) return false;
+    let o = hit.object;
+    while (o && !cands.includes(o)) o = o.parent;
+    if (!o) return false;
+    if (this.cats.includes(o)) this.pokeCat(o);
+    else if (o.userData.isSwan) this.pokeSwan(o);
+    else if (this.floaters.includes(o)) this.popFloater(o);
+    else this.blowCake();
+    return true;
+  }
+
+  floatHearts(pos, n = 2) {
+    for (let i = 0; i < n; i++) {
+      const s = M.badge('💗', { emoji: true }, 0.42);
+      const p0 = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.2));
+      s.position.copy(p0);
+      this.scene.add(s);
+      tween({ dur: 1.1, delay: i * 0.12, ease: ease.outCubic, onUpdate: (k) => {
+        s.position.set(p0.x + Math.sin(k * 6 + i) * 0.15, p0.y + k * 1.3, p0.z);
+        s.material.opacity = 1 - k * k; s.scale.setScalar(0.42 * (0.6 + 0.6 * Math.min(1, k * 4)));
+      } }).then(() => { this.scene.remove(s); s.material.dispose(); });
+    }
+  }
+
+  pokeCat(cat) {
+    const u = cat.userData;
+    if (u.poked) return;
+    u.poked = true;
+    const r = Math.random();
+    if (r < 0.45) { sfx.play('meow'); this.catReact('hop', cat); }
+    else if (r < 0.8) this.catReact('purr', cat);
+    else {
+      sfx.play('meow');
+      const rig = u.rig; u.hop = true;
+      tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.y = k * Math.PI * 2; rig.position.y = Math.sin(Math.PI * k) * 0.35; } }).then(() => { rig.rotation.y = 0; u.hop = false; });
+    }
+    this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3 * cat.scale.y, 0)), 2);
+    setTimeout(() => { u.poked = false; }, 500);
+  }
+
+  pokeSwan(sw) {
+    if (sw.userData.poked) return;
+    sw.userData.poked = true;
+    sfx.play('honk');
+    const neck = sw.userData.neck;
+    tween({ dur: 0.5, onUpdate: (k) => { if (neck) neck.rotation.x = Math.sin(k * Math.PI * 2) * 0.35; sw.rotation.z = Math.sin(k * Math.PI * 4) * 0.08 * (1 - k); } });
+    this.floatHearts(sw.position.clone().add(new THREE.Vector3(0, 1.0 * sw.scale.y + 0.3, 0)), 3);
+    setTimeout(() => { sw.userData.poked = false; }, 600);
+  }
+
+  popFloater(sl) {
+    sl.userData.popped = true;
+    sfx.play('bloop');
+    const wp = sl.getWorldPosition(new THREE.Vector3());
+    const col = FLAVOUR[sl.userData.slice?.f]?.frosting ?? 0xffffff;
+    this.particles.spawn(wp, { kind: 'sprinkle', count: 14, colors: [col, 0xffffff, 0xffe066], speed: 2.4, up: 2 });
+    to(sl.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.14, ease.inQuad).then(() => {
+      sl.visible = false;
+      setTimeout(() => { sl.visible = true; to(sl.scale, { x: 0.9, y: 0.9, z: 0.9 }, 0.5, ease.outBack).then(() => { sl.userData.popped = false; }); }, 2200 + Math.random() * 1500);
+    });
+  }
+
+  /** The title cake wobbles, blows apart in a burst of confetti, and a new one drops in. */
+  async blowCake() {
+    if (this.blowing) return;
+    this.blowing = true;
+    const g = this.showcase, cake = this.showCake, cherry = this.showCherry;
+    sfx.play('creak');
+    await tween({ dur: 0.4, onUpdate: (k) => { cake.scale.setScalar(1.75 * (1 + 0.14 * k)); cake.rotation.z = Math.sin(k * 70) * 0.05 * k; } });
+    sfx.play('boom');
+    if (!this.reduceMotion) this.shake = 0.3;
+    const centre = cake.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
+    const slices = [...cake.userData.slices.values()];
+    const cols = slices.map((s) => FLAVOUR[s.userData.slice.f]?.frosting ?? 0xffffff);
+    this.particles.spawn(centre, { kind: 'confetti', count: 40, colors: cols, speed: 4, up: 5, gravity: 5, life: 1.6 });
+    this.particles.spawn(centre, { kind: 'crumb', count: 24, colors: cols, speed: 3, up: 4 });
+    this.catReact('hop');
+    const flights = slices.map((sl) => {
+      g.attach(sl);
+      const p0 = sl.position.clone();
+      const dir = p0.clone().sub(cake.position).setY(0);
+      if (dir.lengthSq() < 1e-4) dir.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+      dir.normalize();
+      const s0 = sl.scale.x, spin = (Math.random() - 0.5) * 12;
+      return tween({ dur: 0.9, ease: ease.outCubic, onUpdate: (k) => {
+        sl.position.set(p0.x + dir.x * 3.2 * k, p0.y + Math.sin(Math.PI * k) * 1.8, p0.z + dir.z * 3.2 * k);
+        sl.rotation.x += spin * 0.016; sl.scale.setScalar(s0 * (1 - k * k));
+      } }).then(() => g.remove(sl));
+    });
+    const c0 = cherry.position.clone();
+    tween({ dur: 0.9, onUpdate: (k) => { cherry.position.set(c0.x, c0.y + Math.sin(Math.PI * k) * 2.5, c0.z); cherry.scale.setScalar(1 - k); } });
+    g.remove(cake);
+    await Promise.all(flights);
+    // a fresh cake drops in
+    const pool = Object.keys(FLAVOUR).sort(() => Math.random() - 0.5).slice(0, 6);
+    const next = this.makeShowCake(pool);
+    next.position.y = 6;
+    next.rotation.y = cake.rotation.y;
+    g.add(next);
+    this.showCake = next;
+    await to(next.position, { y: 0.5 }, 0.55, ease.outBounce);
+    sfx.play('land');
+    this.squash(next, 0.2, 0.45);
+    cherry.position.set(c0.x, this.cherryY + 3, c0.z);
+    cherry.scale.setScalar(1);
+    await to(cherry.position, { y: this.cherryY }, 0.4, ease.outBounce);
+    sfx.play('pop');
+    this.particles.spawn(cherry.getWorldPosition(new THREE.Vector3()), { kind: 'sparkle', count: 10, speed: 1.5, up: 2, emissive: true });
+    this.blowing = false;
+  }
+
   setMode(mode) {
     this.mode = mode;
     const menu = mode === 'menu';
@@ -225,6 +351,7 @@ export class ThreeView {
     const h = this.container.clientHeight || window.innerHeight;
     this.w = w; this.h = h;
     this.renderer.setSize(w, h);
+    this.comic?.setSize(w, h);
     const cam = this.camera;
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
@@ -817,5 +944,5 @@ export class ThreeView {
     cam.lookAt(this.camTarget);
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() { if (this.comic) this.comic.render(this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
 }
