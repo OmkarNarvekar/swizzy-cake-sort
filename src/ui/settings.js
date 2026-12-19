@@ -1,12 +1,13 @@
 // Settings: a cosy kitchen screen. The secret trapdoor lives in its floorboards.
 import { h } from './dom.js';
+import { icon } from './icons.js';
 import { sfx } from '../core/audio.js';
 import { confirmPanel } from './panels.js';
 import { THEMES } from '../view/three/ThreeView.js';
 
 export const STYLES = [
   { id: 'cel3d', name: 'Cel 3D', ready: true },
-  { id: 'comic', name: 'Comic 2D', ready: false },
+  { id: 'comic', name: 'Comic', ready: true },
 ];
 export const VERSION = '1.1';
 
@@ -24,7 +25,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
   vol.addEventListener('change', () => sfx.play('coin'));
   const styleBtns = STYLES.map((st) => h('button', {
     class: 'seg', disabled: !st.ready,
-    onclick: () => { if (!st.ready) return; s().style = st.id; apply(); sfx.play('button'); },
+    onclick: () => { if (!st.ready || s().style === st.id) return; s().style = st.id; apply(); sfx.play('button'); setTimeout(() => location.reload(), 250); },
   }, st.name, st.ready ? null : h('small', {}, 'soon')));
 
   const themeIds = Object.keys(THEMES);
@@ -37,17 +38,21 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     e.stopPropagation(); sfx.unlock();
     taps++; clearTimeout(timer);
     timer = setTimeout(() => { taps = 0; door.className = 'floor-door'; }, 1500);
-    sfx.play('creak');
-    door.className = 'floor-door t' + Math.min(taps, 2);
-    if (taps >= 3) { taps = 0; clearTimeout(timer); door.className = 'floor-door open'; setTimeout(() => { door.className = 'floor-door'; onSecret(); }, 500); }
+    sfx.play('knock');
+    door.classList.remove('knock'); void door.offsetWidth; door.classList.add('knock');
+    if (taps >= 3) {
+      taps = 0; clearTimeout(timer);
+      setTimeout(() => { sfx.play('creak'); door.className = 'floor-door open'; }, 260);
+      setTimeout(() => { door.className = 'floor-door'; onSecret(); }, 900);
+    }
   });
 
   const el = h('div', { class: 'screen kitchen' },
     h('div', { class: 'k-window' }, h('div', { class: 'k-moon' })),
     h('div', { class: 'k-shelf' }, h('span', {}, '🫙'), h('span', {}, '🍯'), h('span', {}, '🧁'), h('span', {}, '🥛'), h('span', {}, '🫖')),
-    h('button', { class: 'icon-btn corner left', 'aria-label': 'Back', onclick: () => { sfx.play('button'); onBack(); } }, '⬅'),
+    h('button', { class: 'icon-btn corner left', 'aria-label': 'Back', onclick: () => { sfx.play('button'); onBack(); } }, icon('back', 26)),
     h('div', { class: 'k-card' },
-      h('h2', {}, '⚙️ Settings'),
+      h('h2', {}, icon('gear', 30), ' Settings'),
       h('div', { class: 'set-label' }, 'Art style'),
       h('div', { class: 'segs' }, ...styleBtns),
       h('div', { class: 'set-label' }, 'Scene'),
@@ -68,7 +73,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
       } }, 'Reset progress'),
     ),
     h('div', { class: 'k-counter' }),
-    h('div', { class: 'k-floor' }, door),
+    h('div', { class: 'k-floor' }, h('div', { class: 'door-hole' }, door)),
   );
 
   function apply(save = true) {

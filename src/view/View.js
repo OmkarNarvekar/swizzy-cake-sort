@@ -21,4 +21,8 @@
  * @property {(dt:number) => void} update
  * @property {() => void} render
  */
-export { ThreeView as DefaultView } from './three/ThreeView.js';
+import { ThreeView } from './three/ThreeView.js';
+import { setStyle } from './three/models.js';
+export { ThreeView as DefaultView };
+/** Build the renderer for an art style ('cel3d' | 'comic'). A future 2D renderer plugs in here. */
+export function createView(style) { setStyle(style); return new ThreeView(); }

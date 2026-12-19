@@ -43,6 +43,25 @@ function noise({ t = 0, dur = 0.15, vol = 0.2, f = 2000, f1 = f, type = 'bandpas
   s.start(now); s.stop(now + dur + 0.05);
 }
 
+// iPhone/iPad: Web Audio only starts inside a real tap (touchend/click, not pointerdown),
+// and the ring/silent switch mutes it unless the page is marked as media playback.
+let unlocked = false;
+function unlock() {
+  const c = ensure();
+  if (!c) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
+  if (c.state !== 'running') c.resume().catch(() => {});
+  if (!unlocked) {
+    unlocked = true;
+    // a 1-sample silent buffer fully wakes the iOS audio pipeline
+    const b = c.createBuffer(1, 1, 22050); const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0);
+  }
+}
+if (typeof document !== 'undefined') {
+  for (const ev of ['touchend', 'click', 'pointerup', 'keydown']) document.addEventListener(ev, unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
+}
+
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
 const MAJOR = [0, 4, 7, 12, 16, 19, 24];
 
@@ -79,20 +98,26 @@ const SOUNDS = {
     seq.forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.09, dur: 0.2, vol: 0.07, filter: { type: 'lowpass', f: 4000 } }));
   },
   lose: () => [67, 63, 60, 55].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: k * 0.16, dur: 0.3, vol: 0.15 })),
+  honk: () => { tone({ type: 'sawtooth', f0: 380, f1: 330, dur: 0.12, vol: 0.1, filter: { type: 'bandpass', f: 900, q: 4 } }); tone({ type: 'sawtooth', f0: 400, f1: 340, t: 0.15, dur: 0.14, vol: 0.1, filter: { type: 'bandpass', f: 900, q: 4 } }); },
+  knock: () => { noise({ dur: 0.06, vol: 0.4, f: 500, f1: 180, type: 'lowpass' }); tone({ f0: 160, f1: 90, dur: 0.08, vol: 0.35 }); },
+  sign: () => { [72, 76, 79, 84].forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.06, dur: 0.12, vol: 0.06, filter: { type: 'lowpass', f: 3500 } })); tone({ type: 'square', f0: NOTE(91), t: 0.26, dur: 0.28, vol: 0.05, filter: { type: 'lowpass', f: 4000 } }); },
+  boom: () => { noise({ dur: 0.45, vol: 0.4, f: 900, f1: 60, type: 'lowpass' }); tone({ f0: 160, f1: 35, dur: 0.4, vol: 0.4 }); [79, 84, 88].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: 0.12 + k * 0.05, dur: 0.18, vol: 0.08 })); },
+  bloop: () => { tone({ type: 'sine', f0: 500, f1: 1300, dur: 0.1, vol: 0.18 }); noise({ dur: 0.05, vol: 0.08, f: 5000, type: 'highpass' }); },
   button: () => tone({ type: 'triangle', f0: 660, f1: 880, dur: 0.06, vol: 0.1 }),
   creak: () => tone({ type: 'sawtooth', f0: 90, f1: 140, dur: 0.35, vol: 0.06, filter: { type: 'bandpass', f: 600, q: 6 } }),
   fever: () => [60, 67, 72, 76, 79, 84, 88].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: k * 0.05, dur: 0.3, vol: 0.12 })),
 };
 
 export const sfx = {
-  unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); },
+  unlock,
   setMuted(m) { muted = m; },
   setVolume(v) { vol = v; if (master) master.gain.value = 0.55 * v; },
   get muted() { return muted; },
   play(name, opts) {
     if (muted) return;
     const c = ensure();
-    if (!c || c.state !== 'running') return;
+    if (!c) return;
+    if (c.state !== 'running') { c.resume().catch(() => {}); if (!unlocked) return; }
     try { SOUNDS[name]?.(opts); } catch { /* never let audio break the game */ }
   },
 };

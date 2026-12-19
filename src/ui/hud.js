@@ -4,12 +4,15 @@ import { CONFIG } from '../content/config.js';
 import { FLAVOUR, STAMPS } from '../content/flavours.js';
 import { tween, ease } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
+import { boosterIcon, icon } from './icons.js';
 
 const BOOSTERS = [
   { id: 'hammer', ico: '🔨', hint: 'Tap a plate to smash it' },
   { id: 'shuffle', ico: '🔀', hint: '' },
   { id: 'swap', ico: '🔁', hint: 'Tap two plates to swap them' },
 ];
+
+const BURSTS = ['POW!', 'BAM!', 'WHAM!', 'KAPOW!', 'ZOK!', 'KA-BOOM!'];
 
 export function createHud(root, { onBooster, onHome, getView }) {
   const sign = createSign(new Array(6).fill(false));
@@ -18,17 +21,18 @@ export function createHud(root, { onBooster, onHome, getView }) {
   const fev = h('span', { class: 'chip fev', style: 'display:none' }, 'FEVER');
   const coinsTxt = h('span', {}, '0');
   const coins = h('div', { class: 'coins' }, coinIco(), coinsTxt);
-  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, coins, fev));
-  const home = h('button', { class: 'icon-btn corner left', 'aria-label': 'Menu', onclick: () => { sfx.play('button'); onHome(); } }, '🏠');
+  coins.classList.add('corner', 'right');
+  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, fev));
+  const home = h('button', { class: 'icon-btn corner left', 'aria-label': 'Menu', onclick: () => { sfx.play('button'); onHome(); } }, icon('home', 28));
   const btns = {};
   const bar = h('div', { class: 'boosters' }, ...BOOSTERS.map((b) => {
     const n = h('span', { class: 'n' }, '0');
-    const el = h('button', { class: 'boost', 'aria-label': b.id, onclick: () => onBooster(b.id) }, b.ico, n);
+    const el = h('button', { class: 'boost', 'aria-label': b.id, onclick: () => onBooster(b.id) }, boosterIcon(b.id, 38), n);
     btns[b.id] = { el, n };
     return el;
   }));
-  const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, bar);
-  [home, bar].forEach((e) => { e.style.pointerEvents = 'auto'; });
+  const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, coins, bar);
+  [home, bar, coins].forEach((e) => { e.style.pointerEvents = 'auto'; });
   let banner = null;
   let shownScore = 0, scoreTarget = 0;
   let lit = new Array(6).fill(false), feverOn = false;
@@ -108,7 +112,12 @@ export function createHud(root, { onBooster, onHome, getView }) {
         case 'complete': {
           const p = view.screenPos(b.at, 1.2);
           fx('+' + b.points.toLocaleString(), p.x, p.y, b.gold ? 'big' : '');
-          if (b.combo >= 2) setTimeout(() => fx(`x${b.combo} COMBO!`, p.x, p.y - 40, 'combo', 90, 1.1), 120);
+          if (b.combo >= 2) setTimeout(() => {
+            if (document.body.classList.contains('comic')) {
+              const w = BURSTS[Math.min(b.combo - 2, BURSTS.length - 1)];
+              fx(`${w} x${b.combo}`, p.x, p.y - 50, 'burst b' + (b.combo % 3), 80, 1.1);
+            } else fx(`x${b.combo} COMBO!`, p.x, p.y - 40, 'combo', 90, 1.1);
+          }, 120);
           if (b.gold) setTimeout(() => fx('🦢 GOLDEN SWAN! +' + CONFIG.coins.gold, window.innerWidth / 2, window.innerHeight * 0.45, 'big', 60, 1.6), 200);
           sfx.play('coin');
           if (b.firstBake) this.toast(`New in your Cake Book: ${FLAVOUR[b.f].name}!`);

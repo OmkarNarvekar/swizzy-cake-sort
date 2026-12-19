@@ -1,5 +1,5 @@
 // Boot + glue: wires the pure game, the renderer and the DOM UI together.
-import { DefaultView } from './view/View.js';
+import { createView } from './view/View.js';
 import { updateTweens } from './core/tween.js';
 import { loadSave, saveSave } from './core/storage.js';
 import { sfx } from './core/audio.js';
@@ -21,7 +21,8 @@ if (save.muted && save.settings.sfx) { save.settings.sfx = false; save.muted = f
 function applySettings(st) { if (view) view.setTheme(st.theme); sfx.setMuted(!st.sfx); sfx.setVolume(st.volume); if (view) view.reduceMotion = st.reduceMotion; }
 const persist = () => saveSave(save);
 
-const view = new DefaultView();
+document.body.classList.toggle('comic', save.settings.style === 'comic');
+const view = createView(save.settings.style);
 view.init(stage);
 applySettings(save.settings);
 
@@ -165,10 +166,12 @@ async function boosterCell(cell) {
 attachInput(stage, {
   down(x, y) {
     sfx.unlock();
+    if (screen === 'menu') { view.poke(x, y); return; }
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
-    if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); }
+    if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
+    view.poke(x, y);
   },
   move(x, y) { if (dragging != null) view.dragTo(x, y); },
   up() {
