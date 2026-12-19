@@ -129,13 +129,16 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     out.push({ type: 'rush', at: [c, r], plate: clone(p), moves: T.moves });
     woke.push([c, r]);
   }
-  /** Locked cells at the start of a run: the two top corners. */
-  function lockCells() {
-    const out = [];
-    const spots = [[0, 0], [board.cols - 1, 0], [0, board.rows - 1], [board.cols - 1, board.rows - 1]].slice(0, CONFIG.twists.lock.start);
-    if (spots.length) introduce('lock', out);
-    for (const [c, r] of spots) { const t = { id: newId(), kind: 'lock', hp: 1 }; board.setTile(c, r, t); out.push({ type: 'tile', at: [c, r], id: t.id, kind: 'lock', hp: 1, silent: true }); }
-    return out;
+  /** Once the player is in the groove, padlocks drop onto free corner cells; letter cakes bring keys. */
+  let locked = false;
+  function maybeLock(out) {
+    const T = CONFIG.twists.lock;
+    if (locked || st.cakes < T.from) return;
+    const spots = [[0, 0], [board.cols - 1, 0], [0, board.rows - 1], [board.cols - 1, board.rows - 1]].filter(([c, r]) => board.free(c, r)).slice(0, T.count);
+    if (!spots.length) return;
+    locked = true;
+    introduce('lock', out);
+    for (const [c, r] of spots) { const t = { id: newId(), kind: 'lock', hp: 1 }; board.setTile(c, r, t); out.push({ type: 'tile', at: [c, r], id: t.id, kind: 'lock', hp: 1 }); }
   }
   /** Resolve plates that changed on their own (unwrapped, second layer, delivered), until things settle. */
   function settle(out) {
@@ -271,6 +274,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         if (n - 1 <= 0) { rushes.delete(id); beats.push({ type: 'rushEnd', at, plateId: id }); }
         else { rushes.set(id, n - 1); beats.push({ type: 'rushTick', at, plateId: id, moves: n - 1 }); }
       }
+      maybeLock(beats);
       maybeSpawnTile(beats);
       maybeRush(beats);
       settle(beats);
@@ -290,7 +294,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const api = {
     state: st, board, letters,
     get tray() { return tray; },
-    start() { return [...lockCells(), refill(), snapshot()]; },
+    start() { return [refill(), snapshot()]; },
 
     /** Tap a sleepy kitten: three taps wakes her up. */
     tapTile(c, r) {

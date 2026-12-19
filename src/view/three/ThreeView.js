@@ -847,6 +847,8 @@ export class ThreeView {
   hasPlate(at) { return this.cellMap.has(key(at)); }
   hasTile(at) { return this.tiles.has(key(at)); }
   tileKind(at) { return this.tiles.get(key(at))?.userData.kind; }
+  /** What twist sits on this cell, for tap tips: a tile kind, or 'gift' / 'rush' for special plates. */
+  twistAt(at) { const t = this.tileKind(at); if (t) return t; const p = this.plateAt(at); return p?.userData.box ? 'gift' : p?.userData.rush ? 'rush' : null; }
   plateAt(at) { return this.plates.get(this.cellMap.get(key(at))); }
 
   highlight(cell, mode = 'ok') {

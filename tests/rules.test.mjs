@@ -42,7 +42,6 @@ test('cannot place on occupied cell, and full random runs end cleanly', () => {
     run.start();
     assert.ok(run.tryPlace(0, 1, 1));
     assert.equal(run.tryPlace(1, 1, 1), null);
-    assert.equal(run.tryPlace(1, 0, 0), null, 'locked cell');
     let moves = 0;
     while (!run.state.over && moves < 2000) {
       const i = run.tray.findIndex(Boolean);
