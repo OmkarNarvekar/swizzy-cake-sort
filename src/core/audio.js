@@ -1,0 +1,96 @@
+// Synthesised SFX (no audio files). iOS needs unlock() on the first tap.
+let ctx = null, master = null, muted = false, noiseBuf = null;
+
+function ensure() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = 0.55;
+  master.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return ctx;
+}
+
+function tone({ type = 'sine', f0 = 440, f1 = f0, t = 0, dur = 0.15, vol = 0.3, attack = 0.005, filter }) {
+  const now = ctx.currentTime + t;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, now);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), now + dur);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(vol, now + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  let node = o;
+  if (filter) { const fl = ctx.createBiquadFilter(); Object.assign(fl, { type: filter.type }); fl.frequency.value = filter.f; fl.Q.value = filter.q || 1; o.connect(fl); node = fl; }
+  node.connect(g); g.connect(master);
+  o.start(now); o.stop(now + dur + 0.05);
+  return o;
+}
+
+function noise({ t = 0, dur = 0.15, vol = 0.2, f = 2000, f1 = f, type = 'bandpass', q = 1 }) {
+  const now = ctx.currentTime + t;
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+  const fl = ctx.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+  fl.frequency.setValueAtTime(f, now); fl.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), now + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  s.connect(fl); fl.connect(g); g.connect(master);
+  s.start(now); s.stop(now + dur + 0.05);
+}
+
+const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
+const MAJOR = [0, 4, 7, 12, 16, 19, 24];
+
+const SOUNDS = {
+  place: () => { tone({ f0: 220, f1: 90, dur: 0.14, vol: 0.35 }); noise({ dur: 0.06, vol: 0.08, f: 900 }); },
+  hop: ({ i = 0 } = {}) => tone({ type: 'triangle', f0: NOTE(72 + MAJOR[i % 7]), f1: NOTE(72 + MAJOR[i % 7]) * 1.5, dur: 0.09, vol: 0.12 }),
+  land: () => tone({ f0: 300, f1: 160, dur: 0.07, vol: 0.12 }),
+  pop: ({ combo = 1 } = {}) => {
+    const base = 67 + Math.min(combo - 1, 8) * 2;
+    noise({ dur: 0.1, vol: 0.15, f: 3000, f1: 600 });
+    [0, 4, 7, 12].forEach((s, k) => tone({ type: 'triangle', f0: NOTE(base + s), t: k * 0.055, dur: 0.18, vol: 0.18 }));
+  },
+  clear: () => tone({ f0: 500, f1: 200, dur: 0.12, vol: 0.08 }),
+  letter: () => { tone({ type: 'sine', f0: 1320, dur: 0.5, vol: 0.18 }); tone({ type: 'triangle', f0: 1980, t: 0.05, dur: 0.4, vol: 0.1 }); noise({ dur: 0.3, vol: 0.05, f: 8000, type: 'highpass' }); },
+  spelled: () => [60, 64, 67, 72, 76, 79, 84].forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.07, dur: 0.22, vol: 0.07, filter: { type: 'lowpass', f: 3000 } })),
+  coin: () => { tone({ type: 'square', f0: NOTE(83), dur: 0.08, vol: 0.06 }); tone({ type: 'square', f0: NOTE(88), t: 0.07, dur: 0.25, vol: 0.06 }); },
+  purr: () => {
+    const now = ctx.currentTime;
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 180;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 24; const lg = ctx.createGain(); lg.gain.value = 0.25;
+    lfo.connect(lg); lg.connect(g.gain);
+    s.connect(fl); fl.connect(g); g.connect(master);
+    s.start(now); lfo.start(now); s.stop(now + 0.6); lfo.stop(now + 0.6);
+  },
+  meow: () => tone({ type: 'sawtooth', f0: 520, f1: 820, dur: 0.18, vol: 0.12, filter: { type: 'bandpass', f: 1400, q: 3 } }) && tone({ type: 'sawtooth', f0: 820, f1: 430, t: 0.17, dur: 0.25, vol: 0.12, filter: { type: 'bandpass', f: 1100, q: 3 } }),
+  smash: () => { noise({ dur: 0.25, vol: 0.35, f: 400, f1: 80, type: 'lowpass' }); tone({ f0: 120, f1: 40, dur: 0.25, vol: 0.4 }); },
+  swoosh: () => noise({ dur: 0.3, vol: 0.12, f: 400, f1: 3000, q: 2 }),
+  tick: () => tone({ type: 'square', f0: 1800, dur: 0.02, vol: 0.04 }),
+  win: ({ big = false } = {}) => {
+    const seq = big ? [72, 76, 79, 84, 79, 84, 88, 91] : [72, 76, 79, 84];
+    seq.forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.09, dur: 0.2, vol: 0.07, filter: { type: 'lowpass', f: 4000 } }));
+  },
+  lose: () => [67, 63, 60, 55].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: k * 0.16, dur: 0.3, vol: 0.15 })),
+  button: () => tone({ type: 'triangle', f0: 660, f1: 880, dur: 0.06, vol: 0.1 }),
+  creak: () => tone({ type: 'sawtooth', f0: 90, f1: 140, dur: 0.35, vol: 0.06, filter: { type: 'bandpass', f: 600, q: 6 } }),
+  fever: () => [60, 67, 72, 76, 79, 84, 88].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: k * 0.05, dur: 0.3, vol: 0.12 })),
+};
+
+export const sfx = {
+  unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); },
+  setMuted(m) { muted = m; },
+  get muted() { return muted; },
+  play(name, opts) {
+    if (muted) return;
+    const c = ensure();
+    if (!c || c.state !== 'running') return;
+    try { SOUNDS[name]?.(opts); } catch { /* never let audio break the game */ }
+  },
+};

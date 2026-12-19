@@ -1,0 +1,38 @@
+// Versioned localStorage save. Bump VERSION + add a migration when the shape changes.
+const KEY = 'swizzy.save.v1';
+const VERSION = 1;
+
+export function defaultSave() {
+  return {
+    v: VERSION,
+    coins: 200,
+    boosters: { hammer: 1, shuffle: 1, swap: 1 },
+    best: 0,
+    daily: { date: '', best: 0, claimed: '' },
+    book: {},        // flavourId -> times baked, plus special stamps
+    muted: false,
+    slot: { used: 0, windowStart: 0 },
+    stats: { runs: 0, cakes: 0, swizzys: 0 },
+  };
+}
+
+export function loadSave() {
+  const base = defaultSave();
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!raw) return base;
+    return deepMerge(base, raw);
+  } catch { return base; }
+}
+
+export function saveSave(save) {
+  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode etc. */ }
+}
+
+function deepMerge(base, over) {
+  for (const k in over) {
+    if (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object') base[k] = deepMerge(base[k], over[k]);
+    else base[k] = over[k];
+  }
+  return base;
+}
