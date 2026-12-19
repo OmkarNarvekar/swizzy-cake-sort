@@ -7,6 +7,10 @@ import { makePlate } from './board.js';
  */
 export function createSpawner(rng) {
   function plate(ctx) {
+    const T = CONFIG.twists;
+    if (ctx.cakes >= T.cherry.from && rng() < T.cherry.chance) return makePlate([], 'cherry');
+    const gift = ctx.cakes >= T.gift.from && rng() < T.gift.chance;
+    const dbl = !gift && ctx.cakes >= T.double.from && rng() < T.double.chance;
     const n = Math.max(1, rng.weighted(CONFIG.sliceCountWeights));
     const t = Math.min(1, ctx.cakes / CONFIG.mixRampCakes);
     const mw = CONFIG.mixWeights.early.map((e, i) => e + (CONFIG.mixWeights.late[i] - e) * t);
@@ -33,11 +37,13 @@ export function createSpawner(rng) {
       s.tag = 'letter'; s.li = li;
       ctx.outstanding++;
     }
-    return makePlate(slices);
+    return makePlate(slices, gift ? 'gift' : dbl ? 'double' : null);
   }
 
+  /** n slices of the given flavours (for second layers and rush orders). */
+  function fresh(flavours, n) { return makePlate(Array.from({ length: n }, (_, i) => ({ f: flavours[i % flavours.length] }))); }
   return {
-    plate,
+    plate, fresh,
     tray(ctx, count = CONFIG.trayCount) { return Array.from({ length: count }, () => plate(ctx)); },
   };
 }

@@ -327,3 +327,5 @@ body.comic .dr-item, body.comic .dr-slot, body.comic .dr-act, body.comic .dr-who
 .dr-item.pairitem { flex-basis: 104px; }
 .dr-item .art.pair { width: 96px; display: flex; gap: 2px; justify-content: center; }
 .dr-item .thumb.half { width: 46px; height: 70px; object-fit: cover; }
+.dress-link { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: #ffe1ec; color: #c2185b; font: 900 14px var(--font); box-shadow: 0 3px 0 #f5b5cb; }
+body.comic .dress-link { border: 3px solid var(--cink); box-shadow: 3px 3px 0 var(--cink); }

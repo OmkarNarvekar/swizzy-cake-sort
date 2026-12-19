@@ -5,7 +5,7 @@
 import { h, coinIco } from './dom.js';
 import { boosterIcon, icon } from './icons.js';
 import { CONFIG } from '../content/config.js';
-import { WARDROBE, OUTFIT_SLOTS, SETS, setPrice, COUPLES, couplePrice, PLATES, BOARDS, SCENE_PRICES } from '../content/cosmetics.js';
+import { PLATES, BOARDS, SCENE_PRICES } from '../content/cosmetics.js';
 import { sfx } from '../core/audio.js';
 
 const BOOSTERS = [
@@ -17,9 +17,9 @@ const BOOSTERS = [
 ];
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
-export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoard, onTheme, onChange, onClose, onPreview, thumb }) {
+export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoard, onTheme, onChange, onClose, onPreview, thumb, onDress }) {
   const cos = save.cosmetics;
-  let tab = 'boosters', sub = 'pixie', pending = null;
+  let tab = 'boosters', sub = 'scenes', pending = null;
   const coinsTxt = h('span', {}, save.coins);
   const body = h('div', { class: 'shop-body' });
   const tabs = h('div', { class: 'shop-tabs' });
@@ -57,38 +57,6 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoa
     }));
   }
 
-  function outfitArt(who, o) {
-    let url = null;
-    try { url = thumb?.(who, o.slot, o.id); } catch { url = null; }
-    return url ? h('img', { class: 'thumb', src: url, alt: '' }) : h('span', { class: 'emo' }, '✨');
-  }
-
-  function renderOutfits(who) {
-    const fit = cos[who];
-    const wearing = (st) => OUTFIT_SLOTS.every(([k]) => (fit[k] || null) === (st.pieces[k] || null));
-    const setsSec = h('div', { class: 'cos-sec' }, h('div', { class: 'cos-h' }, 'Costume sets · 20% off'),
-      h('div', { class: 'cos-grid' }, ...SETS[who].map((st) => {
-        const price = setPrice(who, st, cos.owned);
-        let url = null; try { url = thumb?.(who, 'set', st.id, st.pieces); } catch { url = null; }
-        const put = () => { for (const [k] of OUTFIT_SLOTS) fit[k] = st.pieces[k] || null; onOutfit(who, fit); };
-        return tile({
-          key: 'set:' + who + ':' + st.id, art: url ? h('img', { class: 'thumb', src: url, alt: '' }) : h('span', { class: 'emo' }, '✨'), name: st.name, price,
-          owned: price === 0, active: wearing(st),
-          onBuy: () => { for (const id of Object.values(st.pieces)) if (id) cos.owned[who + ':' + id] = true; put(); },
-          onUse: () => { if (wearing(st)) { for (const [k] of OUTFIT_SLOTS) fit[k] = null; onOutfit(who, fit); } else put(); persist(); },
-          onArm: () => onPreview?.(who, { ...st.pieces }),
-        });
-      })));
-    return h('div', {}, setsSec, ...OUTFIT_SLOTS.map(([slot, label]) => h('div', { class: 'cos-sec' }, h('div', { class: 'cos-h' }, label),
-      h('div', { class: 'cos-grid' }, ...WARDROBE[who].filter((o) => o.slot === slot).map((o) => tile({
-        key: who + ':' + o.id, art: outfitArt(who, o), name: o.name, price: o.price,
-        owned: !!cos.owned[who + ':' + o.id], active: fit[slot] === o.id,
-        onBuy: () => { cos.owned[who + ':' + o.id] = true; fit[slot] = o.id; onOutfit(who, fit); },
-        onUse: () => { fit[slot] = fit[slot] === o.id ? null : o.id; persist(); onOutfit(who, fit); },
-        onArm: () => onPreview?.(who, { ...fit, [slot]: o.id }),
-      }))))));
-  }
-
   function renderScenes() {
     return h('div', { class: 'cos-grid' }, ...Object.entries(themes).map(([id, th]) => {
       const price = SCENE_PRICES[id] || 0;
@@ -110,23 +78,6 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoa
     })));
   }
 
-  function renderCouples() {
-    return h('div', { class: 'cos-grid' }, ...COUPLES.map((cp) => {
-      const price = couplePrice(cp, cos.owned);
-      const wearing = ['pixie', 'oreo'].every((w) => OUTFIT_SLOTS.every(([k]) => (cos[w][k] || null) === (cp[w][k] || null)));
-      let url = null; try { url = thumb?.('pixie', 'couple', cp.id, cp.pixie); } catch { url = null; }
-      let url2 = null; try { url2 = thumb?.('oreo', 'couple', cp.id, cp.oreo); } catch { url2 = null; }
-      const put = () => { for (const w of ['pixie', 'oreo']) { for (const [k] of OUTFIT_SLOTS) cos[w][k] = cp[w][k] || null; onOutfit(w, cos[w]); } };
-      return tile({
-        key: 'couple:' + cp.id, art: h('span', { class: 'pair' }, url ? h('img', { class: 'thumb half', src: url, alt: '' }) : '✨', url2 ? h('img', { class: 'thumb half', src: url2, alt: '' }) : ''), name: cp.name, price,
-        owned: price === 0, active: wearing,
-        onBuy: () => { for (const w of ['pixie', 'oreo']) for (const id of Object.values(cp[w])) if (id) cos.owned[w + ':' + id] = true; put(); },
-        onUse: () => { put(); persist(); },
-        onArm: () => { onPreview?.('pixie', { ...cp.pixie }); onPreview?.('oreo', { ...cp.oreo }); },
-      });
-    }));
-  }
-
   function renderPlates() {
     return h('div', { class: 'cos-grid' }, ...PLATES.map((p) => tile({
       key: 'plate:' + p.id, art: h('span', { class: 'plate-art', style: `background:${hex(p.dish)};border-color:${hex(p.rim)}` }), name: p.name, price: p.price,
@@ -138,12 +89,13 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoa
 
   function render() {
     coinsTxt.textContent = save.coins.toLocaleString();
-    tabs.replaceChildren(...[['boosters', 'Boosters'], ['cosmetics', 'Cosmetics']].map(([id, label]) =>
+    tabs.replaceChildren(...[['boosters', 'Boosters'], ['cosmetics', 'World']].map(([id, label]) =>
       h('button', { class: 'stab' + (tab === id ? ' on' : ''), onclick: () => { tab = id; pending = null; sfx.play('button'); render(); } }, label)));
     subs.style.display = tab === 'cosmetics' ? '' : 'none';
-    subs.replaceChildren(...[['pixie', 'Pixie'], ['oreo', 'Oreo'], ['couples', 'Couples'], ['scenes', 'Scenes'], ['mats', 'Mats'], ['plates', 'Plates']].map(([id, label]) =>
+    subs.replaceChildren(...[['scenes', 'Scenes'], ['mats', 'Mats'], ['plates', 'Plates']].map(([id, label]) =>
       h('button', { class: 'ssub' + (sub === id ? ' on' : ''), onclick: () => { sub = id; pending = null; sfx.play('button'); render(); } }, label)));
-    body.replaceChildren(tab === 'boosters' ? renderBoosters() : sub === 'scenes' ? renderScenes() : sub === 'plates' ? renderPlates() : sub === 'mats' ? renderBoards() : sub === 'couples' ? renderCouples() : renderOutfits(sub));
+    body.replaceChildren(tab === 'boosters' ? renderBoosters() : sub === 'plates' ? renderPlates() : sub === 'mats' ? renderBoards() : renderScenes());
+    if (tab === 'cosmetics' && onDress) body.prepend(h('button', { class: 'dress-link', onclick: () => { sfx.play('button'); close(); onDress(); } }, icon('hanger', 22), ' Outfits for Oreo & Pixie are in the Dressing room ›'));
     onChange?.();
   }
 

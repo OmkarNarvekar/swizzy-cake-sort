@@ -32,6 +32,17 @@ export const CONFIG = {
   // Danger
   danger: { warn: 0.75, crit: 0.9 },
 
+  // Puzzle twists. from = cakes baked this run before it can appear.
+  twists: {
+    gift:   { from: 4,  chance: 0.07 },                         // boxed plate: stays wrapped until a cake is baked next to it, then unwraps into flavours its neighbours want
+    double: { from: 14, chance: 0.05, coins: 20 },              // double-decker: a second layer appears after the first cake
+    cherry: { from: 12, chance: 0.035 },                        // cherry pop: tidies every plate around it, frees blocked cells
+    rush:   { from: 10, chance: 0.06, moves: 3, minFree: 5, coins: 60 },     // swan delivery: a rush-order plate; bake it within 3 moves
+    nap:    { from: 8,  chance: 0.12, max: 2, minFree: 6, hp: 3, coins: 15 },  // sleepy kitten: tap 3 times, or bake a cake next to it
+    frost:  { from: 18, chance: 0.07, max: 1, minFree: 7, hp: 2, coins: 40 },  // frosted cell: thaws after 2 cakes next to it (+ a sundae slice)
+    lock:   { start: 2, coins: 25 },                            // locked cells at the start; each lettered cake brings a key
+  },
+
   // Easter eggs
   oreoHatChance: 1 / 8,
 };

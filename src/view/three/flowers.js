@@ -99,7 +99,61 @@ export const FLOWERS = {
     return g;
   },
 };
-export const KINDS = Object.keys(FLOWERS);
+FLOWERS.grass = (n = 0) => {
+  const g = new THREE.Group();
+  const greens = [0x5cc46a, 0x3f9e4d, 0x7ad37e];
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2 + n, h = 0.16 + ((n + i * 3) % 4) * 0.04;
+    const b = part(g, G.cone, greens[(n + i) % 3], [0.025, h, 0.012], [Math.cos(a) * 0.05, h / 2, Math.sin(a) * 0.05]);
+    b.rotation.set(Math.sin(a) * 0.35, a, -Math.cos(a) * 0.35);
+  }
+  return g;
+};
+export const KINDS = Object.keys(FLOWERS).filter((k) => k !== 'grass');
+/** Swizzy's mix: mostly lilies and orchids, a few sunflowers. */
+const MIX = ['lily', 'orchid', 'tulip', 'lily', 'orchid', 'hydrangea', 'gardenia', 'lily', 'orchid', 'tulip', 'hydrangea', 'lily', 'orchid', 'sunflower'];
+
+// ---------- sway: flowers and grass lean away from cats and swans, and move in the breeze ----------
+export const FLORA = { uTime: { value: 0 }, uPush: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } };
+const swayCache = new Map();
+function swayMat(base) {
+  if (swayCache.has(base)) return swayCache.get(base);
+  const m = base.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = FLORA.uTime; sh.uniforms.uPush = FLORA.uPush;
+    sh.vertexShader = 'uniform float uTime;\nuniform vec4 uPush[8];\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float hgt = max(transformed.y, 0.0);
+      vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vec2 off = vec2(sin(uTime * 1.7 + wp.x * 1.3 + wp.z * 0.7), cos(uTime * 1.3 + wp.z * 1.1)) * 0.035 * hgt;
+      for (int i = 0; i < 8; i++) {
+        vec2 d = wp.xz - uPush[i].xy;
+        float dist = length(d);
+        float k = uPush[i].w * smoothstep(uPush[i].z, 0.0, dist);
+        off += (dist > 0.001 ? d / dist : vec2(0.0)) * k * 0.55 * hgt;
+      }
+      transformed.xz += off;
+      transformed.y -= length(off) * 0.35;`);
+  };
+  m.customProgramCacheKey = () => 'flora-' + (base.type || '');
+  swayCache.set(base, m);
+  return m;
+}
+
+/** A little butterfly: two wings on a body; flap with userData.flap(t). */
+export function butterfly(n = 0) {
+  const cols = [[0xff8fb1, 0xffd23f], [0x8fd0ff, 0xffffff], [0xffc93c, 0xff5c8a], [0xb48cff, 0xfff1a8]][n % 4];
+  const g = new THREE.Group();
+  const wingGeo = new THREE.CircleGeometry(0.13, 12);
+  const wings = [-1, 1].map((sx) => {
+    const pivot = new THREE.Group(); g.add(pivot);
+    const up = new THREE.Mesh(wingGeo, M.toon(cols[0], { side: THREE.DoubleSide })); up.scale.set(1, 0.8, 1); up.position.set(sx * 0.11, 0.03, 0); up.rotation.x = -Math.PI / 2;
+    const lo = new THREE.Mesh(wingGeo, M.toon(cols[1], { side: THREE.DoubleSide })); lo.scale.set(0.6, 0.55, 1); lo.position.set(sx * 0.07, 0.0, 0.09); lo.rotation.x = -Math.PI / 2;
+    pivot.add(up, lo); pivot.userData.sx = sx; return pivot;
+  });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.14, 2, 6), M.toon(0x3a2622)); body.rotation.x = Math.PI / 2; g.add(body);
+  g.userData.flap = (t) => { const a = Math.sin(t * 22) * 0.9; wings.forEach((w) => { w.rotation.z = w.userData.sx * a; }); };
+  return g;
+}
 
 /** A terracotta (or painted) pot holding one flower. */
 export function potted(kind, n = 0, potColor = 0xd9774a) {
@@ -141,7 +195,7 @@ export function bake(root) {
     merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     merged.computeBoundingSphere();
-    const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = true; mesh.receiveShadow = true;
+    const mesh = new THREE.Mesh(merged, swayMat(mat)); mesh.castShadow = true; mesh.receiveShadow = true;
     out.add(mesh);
   }
   out.position.copy(root.position); out.rotation.copy(root.rotation); out.scale.copy(root.scale);
@@ -149,15 +203,17 @@ export function bake(root) {
 }
 
 /** Scatter flowers over the given spots and bake them. spots: [[x, z, kind?, scale?], ...] */
-export function patch(spots, y, { pots = false, seed = 0, size = 1 } = {}) {
+export function patch(spots, y, { pots = false, seed = 0, size = 1, grass = 0 } = {}) {
   const g = new THREE.Group();
   const potCols = [0xd9774a, 0xffffff, 0x8fd0ff, 0xffd23f, 0xff8fb1];
   spots.forEach(([x, z, kind, s = 1], i) => {
-    const k = kind || KINDS[(i * 7 + seed) % KINDS.length];
+    const k = kind || MIX[(i * 5 + seed) % MIX.length];
     const f = pots ? potted(k, i + seed, potCols[(i + seed) % potCols.length]) : FLOWERS[k](i + seed);
     f.position.set(x, y, z); f.rotation.y = ((i * 1.7 + seed) % 6.28) - 3.14; if (k === 'sunflower') f.rotation.y = (i % 3 - 1) * 0.4;
     f.scale.multiplyScalar(s * size);
     g.add(f);
   });
+  // grass tufts scattered around the flowers
+  if (grass) spots.forEach(([x, z], i) => { for (let j = 0; j < grass; j++) { const t = FLOWERS.grass(i * 3 + j); const a = (i * 2.4 + j * 2.1 + seed); t.position.set(x + Math.cos(a) * 0.3, y, z + Math.sin(a) * 0.25); t.scale.setScalar(size * (0.9 + (j % 2) * 0.3)); g.add(t); } });
   return bake(g);
 }

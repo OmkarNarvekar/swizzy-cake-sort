@@ -40,12 +40,13 @@ test('cannot place on occupied cell, and full random runs end cleanly', () => {
     const save = defaultSave();
     const run = createRun({ save, seed });
     run.start();
-    assert.ok(run.tryPlace(0, 0, 0));
-    assert.equal(run.tryPlace(1, 0, 0), null);
+    assert.ok(run.tryPlace(0, 1, 1));
+    assert.equal(run.tryPlace(1, 1, 1), null);
+    assert.equal(run.tryPlace(1, 0, 0), null, 'locked cell');
     let moves = 0;
     while (!run.state.over && moves < 2000) {
       const i = run.tray.findIndex(Boolean);
-      const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r]));
+      const cells = []; run.board.forEach((p, c, r) => run.board.free(c, r) && cells.push([c, r]));
       const [c, r] = cells[(seed * 7 + moves) % cells.length];
       const beats = run.tryPlace(i, c, r);
       assert.ok(beats, 'legal move rejected');
@@ -62,10 +63,10 @@ test('boosters: hammer frees a cell, revive works once', () => {
   const save = defaultSave(); save.coins = 1000;
   const run = createRun({ save, seed: 5 });
   run.start();
-  run.tryPlace(0, 0, 0);
-  const h = run.useBooster('hammer', { at: [0, 0] });
-  assert.ok(h && run.board.get(0, 0) === null);
-  while (!run.state.over) { const i = run.tray.findIndex(Boolean); const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r])); run.tryPlace(i, ...cells[0]); }
+  run.tryPlace(0, 1, 1);
+  const h = run.useBooster('hammer', { at: [1, 1] });
+  assert.ok(h && run.board.get(1, 1) === null);
+  while (!run.state.over) { const i = run.tray.findIndex(Boolean); const cells = []; run.board.forEach((p, c, r) => run.board.free(c, r) && cells.push([c, r])); run.tryPlace(i, ...cells[0]); }
   assert.ok(run.canRevive());
   assert.ok(run.revive());
   assert.equal(run.state.over, false);
@@ -85,7 +86,7 @@ test('boosters: swan lift removes one flavour board-wide, avalanche clears the b
   const save = defaultSave(); save.boosters.swan = 1; save.boosters.avalanche = 1;
   const run = createRun({ save, seed: 9 });
   run.start();
-  for (let i = 0; i < 3; i++) { const t = run.tray.findIndex(Boolean); if (t < 0) break; const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r])); run.tryPlace(t, ...cells[cells.length - 1 - i * 3]); }
+  for (let i = 0; i < 3; i++) { const t = run.tray.findIndex(Boolean); if (t < 0) break; const cells = []; run.board.forEach((p, c, r) => run.board.free(c, r) && cells.push([c, r])); run.tryPlace(t, ...cells[cells.length - 1 - i * 3]); }
   let at = null; run.board.forEach((p, c, r) => { if (p && !at) at = [c, r]; });
   assert.ok(at, 'a plate on the board');
   const beats = run.useBooster('swan', { at });

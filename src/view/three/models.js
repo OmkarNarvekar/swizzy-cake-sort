@@ -346,7 +346,7 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   if (tailTip) part(G.ball, tailTip, [0.08, 0.1, 0.08], [0.4, 0.76, -0.1], tailPivot);
 
   if (STYLE !== 'comic') addOutlines(rig);
-  cat.userData = { rig, head, eyes, ears, tailPivot, body, paws, mouth, tongue, blush, slot, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10,
+  cat.userData = { isCat: true, rig, head, eyes, ears, tailPivot, body, paws, mouth, tongue, blush, slot, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10,
     rest: { head: head.position.clone(), paws: paws.map((p) => p.position.clone()), ears: ears.map((e) => e.rotation.z) } };
   return cat;
 }
