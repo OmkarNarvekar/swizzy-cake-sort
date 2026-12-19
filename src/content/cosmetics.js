@@ -14,6 +14,16 @@ export const WARDROBE = {
     o('neck', 'ruff', 'Frilly collar', 700), o('neck', 'pearls', 'Pearls', 1000),
     o('back', 'balloon', 'Heart balloon', 500), o('back', 'bunnypack', 'Bunny backpack', 700), o('back', 'tutu', 'Tutu', 900), o('back', 'butterfly', 'Butterfly wings', 1300),
     o('back', 'fairy', 'Fairy wings', 1600), o('back', 'angel', 'Angel wings', 2200),
+    // round 3: themed pieces
+    o('head', 'antennae', 'Bee antennae', 200), o('head', 'bun', 'Ballet bun', 250), o('head', 'pcap', 'Pink cap', 300), o('head', 'pompom', 'Pom-pom beanie', 350),
+    o('head', 'cowgirl', 'Cowgirl hat', 800), o('head', 'psombrero', 'Fiesta sombrero', 900), o('head', 'shellcrown', 'Shell crown', 1100), o('head', 'pringhat', 'Ringmistress hat', 1400),
+    o('head', 'phelmet', 'Space helmet', 1800),
+    o('face', 'peyeblack', 'Glitter stripes', 150), o('face', 'domino', 'Hero mask', 500), o('face', 'headset', 'Pop-star mic', 900),
+    o('neck', 'pbandana', 'Pink bandana', 300), o('neck', 'mittens', 'Mittens', 350), o('neck', 'pmbow', 'Fiesta bow', 450), o('neck', 'pspacecollar', 'Space collar', 600),
+    o('neck', 'shellnecklace', 'Shell necklace', 650), o('neck', 'pringcollar', 'Circus collar', 700),
+    o('back', 'pbat', 'Pink bat', 400), o('back', 'maracas', 'Maracas', 600), o('back', 'ptails', 'Tail coat', 1000), o('back', 'beewings', 'Bee wings', 1100),
+    o('back', 'poxypack', 'Space pack', 1200), o('back', 'broom', 'Witch broom', 1200), o('back', 'pcape', 'Hero cape', 1400), o('back', 'mertail', 'Mermaid tail', 2500),
+    o('back', 'royalcape', 'Royal cape', 3000),
   ],
   oreo: [
     o('head', 'party', 'Party hat', 300), o('head', 'cap', 'Baseball cap', 350), o('head', 'beanie', 'Beanie', 400), o('head', 'santa', 'Santa hat', 600),
@@ -25,8 +35,49 @@ export const WARDROBE = {
     o('neck', 'tie', 'Necktie', 600), o('neck', 'medal', 'Gold medal', 1200),
     o('back', 'starballoon', 'Star balloon', 500), o('back', 'backpack', 'Backpack', 600), o('back', 'guitar', 'Guitar', 1000), o('back', 'batwings', 'Bat wings', 1300),
     o('back', 'cape', 'Hero cape', 1500), o('back', 'jetpack', 'Jetpack', 2200),
+    // round 3: themed pieces
+    o('head', 'sailor', 'Sailor cap', 350), o('head', 'headband', 'Ninja band', 400), o('head', 'explorer', 'Explorer hat', 650), o('head', 'mohawk', 'Rock mohawk', 700),
+    o('head', 'deerstalker', 'Detective cap', 750), o('head', 'sombrero', 'Sombrero', 900), o('head', 'firehat', 'Fire helmet', 900), o('head', 'ringhat', 'Ringmaster hat', 1400),
+    o('head', 'helmet', 'Space helmet', 1800), o('head', 'knight', 'Knight helmet', 2000), o('head', 'nemes', 'Pharaoh crown', 3500),
+    o('face', 'eyeblack', 'Eye black', 150), o('face', 'ninjamask', 'Ninja mask', 450), o('face', 'snorkel', 'Snorkel', 700), o('face', 'ringstache', 'Curly moustache', 800),
+    o('neck', 'anchorbib', 'Sailor bib', 400), o('neck', 'mbow', 'Mariachi bow', 450), o('neck', 'spikecollar', 'Spike collar', 550), o('neck', 'spacecollar', 'Space collar', 600),
+    o('neck', 'binoculars', 'Binoculars', 600), o('neck', 'ringcollar', 'Circus collar', 700), o('neck', 'usekh', 'Pharaoh collar', 2200),
+    o('back', 'bat', 'Baseball bat', 400), o('back', 'lifering', 'Life ring', 450), o('back', 'scroll', 'Secret scroll', 500), o('back', 'satchel', 'Explorer satchel', 500),
+    o('back', 'cloak', 'Detective cloak', 900), o('back', 'scubatank', 'Scuba tank', 900), o('back', 'tails', 'Tail coat', 1000), o('back', 'firetank', 'Fire tank', 1100),
+    o('back', 'oxypack', 'Space pack', 1200), o('back', 'shield', 'Knight shield', 1600), o('back', 'eguitar', 'Rock guitar', 1800), o('back', 'royalcape', 'Royal cape', 3000),
   ],
 };
+
+// Costume sets: themed looks that put on every piece at once. Buying a set unlocks the pieces you don't own yet, at 20% off.
+const set = (id, name, head, face, neck, back) => ({ id, name, pieces: { head, face, neck, back } });
+export const SETS = {
+  pixie: [
+    set('ballerina', 'Ballerina', 'bun', null, 'choker', 'tutu'), set('bee', 'Busy bee', 'antennae', 'cheeks', null, 'beewings'),
+    set('snowday', 'Snow day', 'pompom', 'cheeks', 'mittens', null), set('cowgirl', 'Cowgirl', 'cowgirl', null, 'pbandana', null),
+    set('pbaseball', 'Slugger', 'pcap', 'peyeblack', null, 'pbat'), set('fiesta', 'Fiesta', 'psombrero', null, 'pmbow', 'maracas'),
+    set('pwitchy', 'Little witch', 'pwitch', null, 'pbell', 'broom'), set('popstar', 'Pop star', 'beret', 'headset', 'pearls', null),
+    set('superhero', 'Superhero', null, 'domino', null, 'pcape'), set('fairy', 'Garden fairy', 'flowers', 'lilac', 'lei', 'fairy'),
+    set('ringmistress', 'Ringmistress', 'pringhat', 'cheeks', 'pringcollar', 'ptails'), set('angel', 'Angel', 'halo', null, 'pearls', 'angel'),
+    set('pastro', 'Astronaut', 'phelmet', null, 'pspacecollar', 'poxypack'), set('mermaid', 'Mermaid', 'shellcrown', null, 'shellnecklace', 'mertail'),
+    set('unicorn', 'Unicorn dream', 'unicorn', 'stars', 'ruff', 'butterfly'), set('princess', 'Princess', 'princess', null, 'pearls', 'royalcape'),
+  ],
+  oreo: [
+    set('baseball', 'Baseball star', 'cap', 'eyeblack', null, 'bat'), set('sailor', 'Sailor', 'sailor', null, 'anchorbib', 'lifering'),
+    set('ninja', 'Ninja', 'headband', 'ninjamask', null, 'scroll'), set('pirate', 'Pirate', 'pirate', 'eyepatch', 'bandana', null),
+    set('explorer', 'Explorer', 'explorer', 'round', 'binoculars', 'satchel'), set('scuba', 'Scuba diver', null, 'snorkel', null, 'scubatank'),
+    set('detective', 'Detective', 'deerstalker', 'monocle', null, 'cloak'), set('gent', 'Gentleman', 'tophat', 'monocle', 'bowtie', null),
+    set('mariachi', 'Mariachi', 'sombrero', 'stache', 'mbow', 'guitar'), set('firefighter', 'Firefighter', 'firehat', null, 'bandana', 'firetank'),
+    set('rockstar', 'Rock star', 'mohawk', 'shades', 'spikecollar', 'eguitar'), set('ringmaster', 'Ringmaster', 'ringhat', 'ringstache', 'ringcollar', 'tails'),
+    set('astro', 'Astronaut', 'helmet', null, 'spacecollar', 'oxypack'), set('knight', 'Knight', 'knight', null, 'medal', 'shield'),
+    set('pharaoh', 'Pharaoh', 'nemes', null, 'usekh', 'royalcape'),
+  ],
+};
+/** Coins still to pay for a set: the unowned pieces at 20% off (0 if you own it all). */
+export function setPrice(who, st, owned) {
+  let sum = 0;
+  for (const id of Object.values(st.pieces)) if (id && !owned[who + ':' + id]) sum += WARDROBE[who].find((x) => x.id === id)?.price || 0;
+  return Math.round(sum * 0.8 / 50) * 50;
+}
 export const OUTFIT_SLOTS = [['head', 'Hats'], ['face', 'Glasses'], ['neck', 'Neckwear'], ['back', 'Back']];
 /** Drop any worn item that isn't in this cat's wardrobe (old saves). */
 export function cleanOutfit(who, fit) {

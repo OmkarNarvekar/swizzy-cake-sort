@@ -11,7 +11,7 @@ export const STYLES = [
 ];
 export const VERSION = '1.1';
 
-export function createSettings(root, { getSave, persist, onBack, onSecret, onReset, onChange }) {
+export function createSettings(root, { getSave, persist, onBack, onSecret, onReset, onChange, onDress }) {
   const s = () => getSave().settings;
 
   const toggle = (key, label, sub) => {
@@ -53,6 +53,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     h('button', { class: 'icon-btn corner left', 'aria-label': 'Back', onclick: () => { sfx.play('button'); onBack(); } }, icon('back', 26)),
     h('div', { class: 'k-card' },
       h('h2', {}, icon('gear', 30), ' Settings'),
+      h('button', { class: 'btn dress-btn', onclick: () => { sfx.play('button'); onDress?.(); } }, icon('hanger', 26), ' Dressing room', h('small', {}, 'Oreo & Pixie')),
       h('div', { class: 'set-label' }, 'Art style'),
       h('div', { class: 'segs' }, ...styleBtns),
       h('div', { class: 'set-label' }, 'Scene'),

@@ -278,3 +278,39 @@ body.comic .cos-tile, body.comic .stab, body.comic .ssub { border: 3px solid var
 body.comic .boost-row { border: 3px solid var(--cink) !important; box-shadow: 3px 3px 0 var(--cink) !important; }
 .cos-tile .art:has(.thumb) { height: 76px; }
 .cos-tile .thumb { width: 76px; height: 76px; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #fff6ea, #f6e3cc); display: block; }
+
+/* ---------- Dressing room ---------- */
+#ui > .screen.dressroom { pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+.dressroom > * { pointer-events: auto; }
+.dressroom .dr-hint { pointer-events: none; align-self: center; font: 800 13px var(--font); color: #fff; background: rgba(28,22,40,.35); padding: 4px 12px; border-radius: 99px; margin-top: auto; margin-bottom: 8px; }
+.dr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(var(--st, 0px) + 12px) 14px 0; }
+.dr-who { display: flex; gap: 4px; background: rgba(255,255,255,.8); padding: 4px; border-radius: 16px; box-shadow: 0 3px 0 rgba(0,0,0,.12); }
+.dr-cat { padding: 8px 18px; border-radius: 12px; font: 900 16px var(--font); color: var(--navy); }
+.dr-cat.on { background: var(--pink); color: #fff; }
+.dr-sheet { width: min(640px, 100vw); align-self: center; background: var(--cream); border-radius: 24px 24px 0 0; padding: 12px 12px calc(var(--sb) + 10px); box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
+.dr-actions { display: flex; gap: 6px; }
+.dr-act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 4px; border-radius: 14px; background: #fff; color: var(--navy); font: 900 13px var(--font); box-shadow: 0 3px 0 #e6cfb3; }
+.dr-act:active { transform: translateY(2px); }
+.dr-note { height: 0; overflow: hidden; text-align: center; font: 800 13px var(--font); color: var(--pink); transition: height .2s; }
+.dr-note.on { height: 18px; margin-top: 6px; }
+.dr-slots { display: flex; gap: 6px; margin-top: 10px; }
+.dr-slot { flex: 1; padding: 7px 4px; border-radius: 12px; background: #fff; color: var(--navy); font: 900 14px var(--font); box-shadow: 0 3px 0 #e6cfb3; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.dr-slot small { font: 900 11px var(--font); background: #f3e7d6; color: #7a6650; border-radius: 99px; padding: 1px 6px; }
+.dr-slot.on { background: var(--navy); color: #fff; box-shadow: 0 3px 0 #18131f; }
+.dr-slot.on small { background: rgba(255,255,255,.2); color: #fff; }
+.dr-strip { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 4px; scroll-snap-type: x proximity; touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+.dr-item { flex: 0 0 86px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #fff; border-radius: 16px; padding: 6px 4px 7px; box-shadow: 0 3px 0 #e6cfb3; color: var(--navy); }
+.dr-item.on { box-shadow: 0 0 0 3px var(--pink), 0 3px 0 #e6cfb3; }
+.dr-item .art { width: 70px; height: 70px; display: grid; place-items: center; }
+.dr-item .thumb { width: 70px; height: 70px; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #fff6ea, #f6e3cc); }
+.dr-item.locked .thumb { filter: saturate(.35) brightness(.95); opacity: .75; }
+.dr-item .x { font: 900 26px var(--font); color: #c9b49a; }
+.dr-item .nm { font: 900 11px/1.1 var(--font); text-align: center; min-height: 2.2em; display: grid; place-items: center; }
+.dr-item .tag { font: 900 11px var(--font); padding: 3px 8px; border-radius: 99px; background: var(--navy); color: #fff; display: inline-flex; align-items: center; gap: 2px; }
+.dr-item .tag .coin-ico { width: 11px; height: 11px; }
+.dr-item .tag.armed { background: #ffcf3d; color: var(--navy); animation: pulse .6s infinite alternate; }
+body.comic .dr-item, body.comic .dr-slot, body.comic .dr-act, body.comic .dr-who { border: 3px solid var(--cink) !important; box-shadow: 3px 3px 0 var(--cink) !important; }
+@media (min-width: 700px) { .dr-item { flex-basis: 100px; } .dr-item .art, .dr-item .thumb { width: 84px; height: 84px; } }
+.dress-btn { width: 100%; margin: 6px 0 4px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--pink); color: #fff; font: 900 18px var(--font); padding: 12px; border-radius: 16px; box-shadow: 0 4px 0 #c22a68; }
+.dress-btn small { font: 800 12px var(--font); opacity: .85; }
+.screen.dressroom { padding: 0; align-items: stretch; }
