@@ -10,16 +10,20 @@ import { attachInput } from './input/drag.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
 import { createSlot } from './ui/slot.js';
+import { createSettings } from './ui/settings.js';
+import { defaultSave } from './core/storage.js';
 import { gameOverPanel, cakeBookPanel, recordsPanel, shopPanel, confirmPanel } from './ui/panels.js';
 
 const stage = document.getElementById('stage');
 const ui = document.getElementById('ui');
-const save = loadSave();
-sfx.setMuted(save.muted);
+let save = loadSave();
+if (save.muted && save.settings.sfx) { save.settings.sfx = false; save.muted = false; } // migrate old mute flag
+function applySettings(st) { sfx.setMuted(!st.sfx); sfx.setVolume(st.volume); if (view) view.reduceMotion = st.reduceMotion; }
 const persist = () => saveSave(save);
 
 const view = new DefaultView();
 view.init(stage);
+applySettings(save.settings);
 
 let run = null;
 let busy = false;
@@ -45,18 +49,25 @@ const menu = createMenu(ui, {
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
   onShop: () => shopPanel(ui, save, { onBuy: (id) => buy(id) }),
-  onSecret: () => show('slot'),
-  onMute: () => { save.muted = !save.muted; sfx.setMuted(save.muted); persist(); },
+  onSettings: () => show('settings'),
 });
-const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('menu') });
+const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });
+const settings = createSettings(ui, {
+  getSave: () => save, persist,
+  onBack: () => show('menu'),
+  onSecret: () => show('slot'),
+  onChange: applySettings,
+  onReset: () => { save = defaultSave(); persist(); applySettings(save.settings); show('menu'); },
+});
 
 function show(name) {
   screen = name;
   menu.show(name === 'menu');
   slot.show(name === 'slot');
+  settings.show(name === 'settings');
   hud.show(name === 'game');
-  stage.style.visibility = name === 'slot' ? 'hidden' : 'visible';
-  if (name === 'menu') view.setInsets(window.innerHeight * 0.3, window.innerHeight * 0.44);
+  stage.style.visibility = name === 'slot' || name === 'settings' ? 'hidden' : 'visible';
+  if (name === 'menu') view.setInsets(window.innerHeight * 0.2, window.innerHeight * 0.36);
   if (name === 'game') requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); });
 }
 
@@ -176,13 +187,13 @@ function frame(now) {
   last = now;
   updateTweens(dt);
   hud.tick(dt);
-  if (screen !== 'slot') { view.update(dt); view.render(); }
+  if (screen !== 'slot' && screen !== 'settings') { view.update(dt); view.render(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 show('menu');
-window.__swizzy = { view, save, get run() { return run; }, get busy() { return busy; } }; // debug handle
+window.__swizzy = { view, get save() { return save; }, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');
 window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } });
 document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });

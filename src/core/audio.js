@@ -1,5 +1,5 @@
 // Synthesised SFX (no audio files). iOS needs unlock() on the first tap.
-let ctx = null, master = null, muted = false, noiseBuf = null;
+let ctx = null, master = null, muted = false, noiseBuf = null, vol = 0.8;
 
 function ensure() {
   if (ctx) return ctx;
@@ -7,7 +7,7 @@ function ensure() {
   if (!AC) return null;
   ctx = new AC();
   master = ctx.createGain();
-  master.gain.value = 0.55;
+  master.gain.value = 0.55 * vol;
   master.connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
@@ -87,6 +87,7 @@ const SOUNDS = {
 export const sfx = {
   unlock() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); },
   setMuted(m) { muted = m; },
+  setVolume(v) { vol = v; if (master) master.gain.value = 0.55 * v; },
   get muted() { return muted; },
   play(name, opts) {
     if (muted) return;

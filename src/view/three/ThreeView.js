@@ -75,7 +75,7 @@ export class ThreeView {
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
     s.add(ground);
 
-    const slab = M.makeSlab(BW, BD, 0.14, 0xb0642c);
+    const slab = M.makeSlab(BW, BD, 0.14, 0x94512a);
     slab.position.y = -0.2;
     s.add(slab);
     this.discs = new Map();
@@ -84,7 +84,7 @@ export class ThreeView {
       d.position.copy(cellPos(c, r)); d.position.y = 0.004;
       s.add(d); this.discs.set(key([c, r]), d);
     }
-    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0x925025);
+    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0x7a4220);
     shelf.position.set(0, -0.16, TRAY_Z);
     s.add(shelf);
 
@@ -394,7 +394,7 @@ export class ThreeView {
     const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
     this.particles.spawn(at, { count: 22, colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2, up: 3.6 });
     if (b.gold) this.particles.spawn(at, { count: 26, kind: 'sparkle', colors: [0xffd700, 0xfff1a8], emissive: true, speed: 3.5, up: 4 });
-    if ((b.combo || 1) >= 4) this.shake = Math.min(0.35, 0.08 * b.combo);
+    if ((b.combo || 1) >= 4 && !this.reduceMotion) this.shake = Math.min(0.35, 0.08 * b.combo);
     if ((b.combo || 1) >= 2) this.catReact('purr');
     else this.catReact('hop', Math.random() < 0.5 ? this.oreo : this.pixie);
     if (!b.gold && !fl.egg && Math.random() < 0.35) this.gobble(obj); else this.sailAway(obj, b);
@@ -507,7 +507,7 @@ export class ThreeView {
     this.cellMap.delete(key(b.at));
     await tween({ dur: 0.18, onUpdate: (k) => { obj.rotation.z = Math.sin(k * 30) * 0.12 * (1 - k); } });
     sfx.play('smash');
-    this.shake = 0.18;
+    if (!this.reduceMotion) this.shake = 0.18;
     const colors = [...obj.userData.slices.values()].map((s) => FLAVOUR[s.userData.slice.f]?.frosting ?? 0xffffff);
     this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'crumb', count: 20, colors: colors.length ? colors : [0xffffff], speed: 3, up: 3 });
     await to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.15, ease.inQuad);
@@ -539,7 +539,7 @@ export class ThreeView {
     return wait(0.15);
   }
 
-  on_fever(b) { this.fever(b.on); if (b.on) { sfx.play('fever'); this.shake = 0.25; } return Promise.resolve(); }
+  on_fever(b) { this.fever(b.on); if (b.on) { sfx.play('fever'); if (!this.reduceMotion) this.shake = 0.25; } return Promise.resolve(); }
   on_state(b) { this.setDanger(b.fill); return Promise.resolve(); }
   on_over() { this.cats.forEach((c) => { c.userData.mood = 'sad'; }); return wait(0.4); }
 
@@ -701,7 +701,7 @@ export class ThreeView {
     if (this.feverOn) {
       this.confettiT -= dt;
       if (this.confettiT <= 0) {
-        this.confettiT = 0.12;
+        this.confettiT = this.reduceMotion ? 0.5 : 0.12;
         this.particles.spawn(new THREE.Vector3((Math.random() - 0.5) * 6, 6, (Math.random() - 0.5) * 6), { kind: 'confetti', count: 4, speed: 0.8, up: 0, gravity: 1.2, life: 3.2, colors: [0xff3d8b, 0x2de2e6, 0xffe066, 0x9b5de5, 0x06d6a0] });
       }
     }
