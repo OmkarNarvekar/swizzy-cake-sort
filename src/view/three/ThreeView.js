@@ -141,6 +141,7 @@ export class ThreeView {
     const ground = (this.ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2b5d66, roughness: 1 })));
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
     s.add(ground);
+    this.outdoor = [ground];
 
     const slab = M.makeSlab(BW, BD, 0.14, 0x94512a);
     slab.position.y = -0.2;
@@ -160,12 +161,12 @@ export class ThreeView {
     // Flat, cartoon water: unlit colour, darker banks, chunky white wave dashes.
     const water = (this.water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), new THREE.MeshBasicMaterial({ color: 0x4fb3d9 })));
     water.rotation.x = -Math.PI / 2; water.position.set(0, GROUND_Y + 0.01, STREAM_Z);
-    s.add(water);
+    s.add(water); this.outdoor.push(water);
     this.banks = [];
     for (const dz of [-0.8, 0.8]) {
       const bank = new THREE.Mesh(new THREE.PlaneGeometry(40, 0.12), new THREE.MeshBasicMaterial({ color: 0x2f7fa8 }));
       bank.rotation.x = -Math.PI / 2; bank.position.set(0, GROUND_Y + 0.015, STREAM_Z + dz);
-      s.add(bank); this.banks.push(bank);
+      s.add(bank); this.banks.push(bank); this.outdoor.push(bank);
     }
     this.ripples = [];
     const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -173,14 +174,14 @@ export class ThreeView {
       const rp = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.07), dashMat);
       rp.rotation.x = -Math.PI / 2;
       rp.position.set(-10 + i * 2.4, GROUND_Y + 0.02, STREAM_Z + (i % 3 - 1) * 0.4);
-      s.add(rp); this.ripples.push(rp);
+      s.add(rp); this.ripples.push(rp); this.outdoor.push(rp);
     }
     // reeds
     for (let i = 0; i < 8; i++) {
       const reed = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.5, 2, 6), M.mat(0x7cc47f));
       reed.position.set((i < 4 ? -1 : 1) * (3.2 + (i % 4) * 0.35), GROUND_Y + 0.25, STREAM_Z + 0.8 + (i % 2) * 0.2);
       reed.rotation.z = (i % 2 ? 0.15 : -0.12);
-      s.add(reed);
+      s.add(reed); this.outdoor.push(reed);
     }
 
     // the cats
@@ -536,6 +537,8 @@ export class ThreeView {
 
   setMode(mode, who) {
     this.mode = mode;
+    this.outdoor?.forEach((o) => { o.visible = mode !== 'dress'; });
+    if (this.dressSet) this.dressSet.visible = mode === 'dress';
     if (mode === 'dress') return this.enterDress(who || 'pixie');
     this.cats.forEach((c) => { c.visible = true; });
     const menu = mode === 'menu';
@@ -558,6 +561,8 @@ export class ThreeView {
   /** Dressing room: one cat, big and centred, nothing else on stage. */
   enterDress(who) {
     this.dressWho = who;
+    if (!this.dressSet) this.buildDressSet();
+    this.dressSet.visible = true;
     this.boardGroup.visible = false; this.showcase.visible = false;
     const cat = who === 'oreo' ? this.oreo : this.pixie;
     this.cats.forEach((c) => {
@@ -569,6 +574,75 @@ export class ThreeView {
     this.resize();
     cat.userData.look = this.camera.position.clone();
   }
+  /** The dressing-room set: striped wallpaper, a lit vanity mirror, dressing table, clothes rail and a rug. */
+  buildDressSet() {
+    const g = (this.dressSet = new THREE.Group()); this.scene.add(g);
+    const tex = (w, h, draw, rx = 1, ry = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
+    const box = (w, h, d, color, p, opts) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts ? M.mat(color, opts) : M.toon(color)); m.position.set(...p); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    const ball = (r, color, p, sc = [1, 1, 1], opts) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), opts ? M.mat(color, opts) : M.toon(color)); m.position.set(...p); m.scale.set(...sc); m.castShadow = true; g.add(m); return m; };
+    const cyl = (rt, rb, h, color, p, opts) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 24), opts ? M.mat(color, opts) : M.toon(color)); m.position.set(...p); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+    const Y = GROUND_Y, WALL = -2.3;
+    // floor: honey planks
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshStandardMaterial({ roughness: 0.9, map: tex(128, 128, (x, w, h) => {
+      x.fillStyle = '#d39a62'; x.fillRect(0, 0, w, h); x.fillStyle = '#b97f4a'; for (let i = 0; i < 4; i++) x.fillRect(0, i * 32, w, 3);
+      x.fillRect(40, 0, 3, 32); x.fillRect(100, 32, 3, 32); x.fillRect(20, 64, 3, 32); x.fillRect(80, 96, 3, 32); }, 10, 7) }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, Y - 0.001, 3); floor.receiveShadow = true; g.add(floor);
+    // wallpaper: blush stripes with tiny hearts, and a skirting board
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.MeshStandardMaterial({ roughness: 1, map: tex(128, 128, (x, w, h) => {
+      x.fillStyle = '#ffd9e2'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffc3d2'; x.fillRect(0, 0, 32, h); x.fillRect(64, 0, 32, h);
+      x.fillStyle = '#ff9fba'; x.font = '18px sans-serif'; x.fillText('♥', 40, 40); x.fillText('♥', 104, 104); }, 14, 5.5) }));
+    wall.position.set(0, Y + 6, WALL); wall.receiveShadow = true; g.add(wall);
+    box(30, 0.3, 0.08, 0xffffff, [0, Y + 0.15, WALL + 0.04]);
+    // vanity mirror behind her, ringed with bulbs
+    const MX = 0, MY = Y + 1.75, MW = 2.1, MH = 2.5;
+    box(MW + 0.3, MH + 0.3, 0.1, 0xffc93c, [MX, MY, WALL + 0.06], { metalness: 0.5, roughness: 0.35, emissive: 0x3a2400 });
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(MW, MH), new THREE.MeshBasicMaterial({ map: tex(64, 128, (x, w, h) => {
+      const gr = x.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#eaf7ff'); gr.addColorStop(0.5, '#c9e6f5'); gr.addColorStop(1, '#a9d2ea'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+      x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 6; x.beginPath(); x.moveTo(8, 40); x.lineTo(40, 8); x.stroke(); x.lineWidth = 3; x.beginPath(); x.moveTo(10, 60); x.lineTo(54, 16); x.stroke(); }) }));
+    glass.position.set(MX, MY, WALL + 0.115); g.add(glass);
+    this.dressBulbs = [];
+    const bulbMat = () => new THREE.MeshStandardMaterial({ color: 0xfff6d6, emissive: 0xffd98a, emissiveIntensity: 1.2 });
+    for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) this.dressBulbs.push(ball(0.08, 0, [MX + sx * (MW / 2 + 0.15), MY - MH / 2 + 0.2 + i * (MH - 0.4) / 5, WALL + 0.16]));
+    for (let i = 0; i < 5; i++) this.dressBulbs.push(ball(0.08, 0, [MX - MW / 2 + 0.25 + i * (MW - 0.5) / 4, MY + MH / 2 + 0.15, WALL + 0.16]));
+    this.dressBulbs.forEach((b, i) => { b.material = bulbMat(); b.userData.ph = i * 0.7; });
+    // dressing table (left) with perfume, lipstick, powder puff and a hat on a stand
+    const TX = -2.35;
+    box(1.6, 0.12, 0.85, 0xffffff, [TX, Y + 1.05, WALL + 0.5]);
+    box(1.5, 0.45, 0.75, 0xffe6ee, [TX, Y + 0.78, WALL + 0.5]);
+    for (const dx of [-0.35, 0.35]) ball(0.05, 0xffc93c, [TX + dx, Y + 0.78, WALL + 0.9], [1, 1, 1], { metalness: 0.5, roughness: 0.3 });
+    for (const [dx, dz] of [[-0.68, 0.18], [0.68, 0.18], [-0.68, 0.82], [0.68, 0.82]]) cyl(0.04, 0.03, 0.55, 0xffffff, [TX + dx, Y + 0.28, WALL + dz]);
+    cyl(0.1, 0.12, 0.28, 0xb58bff, [TX - 0.45, Y + 1.25, WALL + 0.5], { roughness: 0.15, transparent: true, opacity: 0.85 }); ball(0.06, 0xffc93c, [TX - 0.45, Y + 1.43, WALL + 0.5], [1, 1, 1], { metalness: 0.6, roughness: 0.3 });
+    cyl(0.07, 0.08, 0.2, 0x8fe3c0, [TX - 0.2, Y + 1.21, WALL + 0.62], { roughness: 0.15, transparent: true, opacity: 0.85 }); ball(0.045, 0xff8fb1, [TX - 0.2, Y + 1.35, WALL + 0.62]);
+    cyl(0.035, 0.035, 0.16, 0xffc93c, [TX + 0.05, Y + 1.19, WALL + 0.7], { metalness: 0.6, roughness: 0.3 }); cyl(0.03, 0.03, 0.06, 0xe0243c, [TX + 0.05, Y + 1.3, WALL + 0.7]);
+    ball(0.12, 0xffffff, [TX + 0.25, Y + 1.14, WALL + 0.68], [1, 0.45, 1]);
+    cyl(0.03, 0.12, 0.5, 0x7a5a3a, [TX + 0.55, Y + 1.36, WALL + 0.4]); ball(0.17, 0xff5c8a, [TX + 0.55, Y + 1.66, WALL + 0.4], [1, 0.7, 1]); cyl(0.3, 0.3, 0.02, 0xff5c8a, [TX + 0.55, Y + 1.62, WALL + 0.4]);
+    // stool in front of the table
+    cyl(0.32, 0.3, 0.18, 0xff8fb1, [TX, Y + 0.62, WALL + 1.3]); cyl(0.05, 0.05, 0.55, 0xffc93c, [TX, Y + 0.27, WALL + 1.3], { metalness: 0.5, roughness: 0.3 }); cyl(0.25, 0.28, 0.04, 0xffc93c, [TX, Y + 0.02, WALL + 1.3], { metalness: 0.5, roughness: 0.3 });
+    // clothes rail (right) with outfits on hangers
+    const RX = 2.4;
+    cyl(0.03, 0.03, 1.9, 0xffc93c, [RX, Y + 2.0, WALL + 0.6], { metalness: 0.5, roughness: 0.3 }).rotation.z = Math.PI / 2;
+    for (const dx of [-0.95, 0.95]) { cyl(0.03, 0.03, 2.0, 0xffc93c, [RX + dx, Y + 1.0, WALL + 0.6], { metalness: 0.5, roughness: 0.3 }); cyl(0.15, 0.15, 0.04, 0xffc93c, [RX + dx, Y + 0.02, WALL + 0.6], { metalness: 0.5, roughness: 0.3 }); }
+    [0xff5c8a, 0x5fd3ff, 0xffd23f, 0x8a5cf6, 0x2fae6a, 0xff8c42].forEach((c, i) => {
+      const x = RX - 0.75 + i * 0.3, z = WALL + 0.6;
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.01, 6, 12, Math.PI * 1.3), M.mat(0xb8c0cf, { metalness: 0.6 })); hook.position.set(x, Y + 1.95, z); g.add(hook);
+      const coat = cyl(0.05, 0.16 + (i % 2) * 0.04, 0.75 + (i % 3) * 0.1, c, [x, Y + 1.5 - (i % 3) * 0.05, z]); coat.scale.z = 0.35; coat.rotation.y = 0.15 * (i % 2 ? 1 : -1);
+    });
+    ball(0.16, 0xa8683a, [RX + 0.6, Y + 0.12, WALL + 1.1], [1.6, 0.7, 1]); ball(0.16, 0xff5c8a, [RX - 0.5, Y + 0.12, WALL + 1.3], [1.4, 0.65, 0.9]);   // shoe boxes / hat boxes
+    cyl(0.28, 0.28, 0.3, 0xffe14a, [RX + 0.1, Y + 0.15, WALL + 1.4]); cyl(0.3, 0.3, 0.04, 0xff5c8a, [RX + 0.1, Y + 0.32, WALL + 1.4]);
+    // round rug under the cat, with a star spotlight on the floor
+    const rug = cyl(1.25, 1.25, 0.03, 0xff8fb1, [0, Y + 0.015, 0]); rug.castShadow = false;
+    const rug2 = cyl(1.0, 1.0, 0.032, 0xffd6e2, [0, Y + 0.017, 0]); rug2.castShadow = false;
+    const ringM = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.03, 6, 48), M.toon(0xffffff)); ringM.rotation.x = Math.PI / 2; ringM.position.set(0, Y + 0.035, 0); g.add(ringM);
+    // potted plant (right front) and a little framed photo of a swan pair on the wall (for Omi)
+    cyl(0.2, 0.15, 0.35, 0xffffff, [-1.3, Y + 0.17, WALL + 0.35]); [0, 1, 2, 3, 4].forEach((k) => { const a = k / 5 * Math.PI * 2; const leaf = ball(0.1, 0x3bb273, [-1.3 + Math.cos(a) * 0.1, Y + 0.5 + (k % 2) * 0.12, WALL + 0.35 + Math.sin(a) * 0.1], [0.6, 1.5, 0.6]); leaf.rotation.z = Math.cos(a) * 0.5; });
+    box(0.7, 0.55, 0.05, 0xffc93c, [1.55, Y + 2.85, WALL + 0.04], { metalness: 0.5, roughness: 0.35 }); box(0.58, 0.43, 0.02, 0xbfe6f5, [1.55, Y + 2.85, WALL + 0.075]);
+    for (const sx of [-1, 1]) { ball(0.07, 0xffffff, [1.55 + sx * 0.09, Y + 2.78, WALL + 0.09], [1.3, 0.8, 0.3]); const n = cyl(0.015, 0.015, 0.14, 0xffffff, [1.55 + sx * 0.05, Y + 2.88, WALL + 0.09]); n.rotation.z = sx * 0.4; }
+    // warm key light from the mirror bulbs
+    const warm = new THREE.PointLight(0xffd9a8, 1.2, 8); warm.position.set(0, Y + 2.2, WALL + 1.2); g.add(warm);
+    g.visible = false;
+  }
+
   /** Drag to turn the dressed cat round. */
   spinDress(dx) {
     const cat = this.dressWho === 'oreo' ? this.oreo : this.pixie;
@@ -599,7 +673,7 @@ export class ThreeView {
 
     const top = 1 - (2 * this.insets.top) / h;
     const bottom = -1 + (2 * this.insets.bottom) / h;
-    const pts = this.mode === 'dress' ? [[-0.95, GROUND_Y, 0.4], [0.95, GROUND_Y, 0.4], [-0.95, 2.05, 0], [0.95, 2.05, 0], [-0.95, 0.8, -0.6], [0.95, 0.8, -0.6]].map((p) => new THREE.Vector3(...p)) : (this.mode === 'menu'
+    const pts = this.mode === 'dress' ? [[-1.6, GROUND_Y, 0.9], [1.6, GROUND_Y, 0.9], [-1.6, 2.2, 0], [1.6, 2.2, 0], [0, 2.75, -2.3]].map((p) => new THREE.Vector3(...p)) : (this.mode === 'menu'
       ? [[-2.5, 0, -0.6], [2.5, 0, -0.6], [-2.5, 0, 2.2], [2.5, 0, 2.2], [0, 3.0, 0.3], [0, -0.3, 2.4]]
       : [[-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
         [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55]]
@@ -916,6 +990,7 @@ export class ThreeView {
 
   /** Ambient: a swan pair drifts past now and then. */
   ambientSwans() {
+    if (this.mode === 'dress') return;
     const a = M.makeSwan(), b = M.makeSwan();
     [a, b].forEach((sw, i) => { sw.scale.setScalar(0.65); sw.rotation.y = Math.PI; sw.position.set(10 + i * 0.6, GROUND_Y, STREAM_Z + (i ? -0.3 : 0.3)); this.scene.add(sw); });
     tween({ dur: 9, ease: ease.linear, onUpdate: (k) => {
@@ -1231,6 +1306,7 @@ export class ThreeView {
 
   // ---------------- per-frame ----------------
   update(dt) {
+    if (this.mode === 'dress' && this.dressBulbs) { const t = performance.now() / 1000; this.dressBulbs.forEach((b) => { b.material.emissiveIntensity = 0.9 + Math.sin(t * 2.2 + b.userData.ph) * 0.35; }); }
     const t = performance.now() / 1000;
     if (this.drag) {
       const o = this.drag.obj;
