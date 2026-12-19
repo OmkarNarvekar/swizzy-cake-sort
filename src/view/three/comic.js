@@ -29,12 +29,12 @@ void main() {
   float l = luma(c);
   float ll = luma(texture2D(tColor, vUv - vec2(px.x * w, 0.0)).rgb), lr = luma(texture2D(tColor, vUv + vec2(px.x * w, 0.0)).rgb);
   float ld = luma(texture2D(tColor, vUv - vec2(0.0, px.y * w)).rgb), lu = luma(texture2D(tColor, vUv + vec2(0.0, px.y * w)).rgb);
-  float edgeC = smoothstep(0.16, 0.3, length(vec2(lr - ll, lu - ld)));
+  float edgeC = smoothstep(0.24, 0.4, length(vec2(lr - ll, lu - ld)));
   float ink = max(edgeD, edgeC * 0.85);
   if (z > far * 0.9) ink = 0.0;
 
   // posterise a touch: flatter, printed colours
-  c = floor(c * 6.0 + 0.5) / 6.0 * 0.35 + c * 0.65;
+  c = floor(c * 6.0 + 0.5) / 6.0 * 0.2 + c * 0.8;
   c = mix(vec3(luma(c)), c, 1.22);   // punchier saturation
 
   gl_FragColor = vec4(c, 1.0);
@@ -46,9 +46,9 @@ void main() {
   p = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p;
   float d = length(fract(p) - 0.5);
   float tone = 1.0 - luma(gl_FragColor.rgb);
-  float r = clamp((tone - 0.5) * 0.9, 0.0, 0.45);
+  float r = clamp((tone - 0.62) * 0.8, 0.0, 0.32);
   float dot = 1.0 - smoothstep(r - 0.06, r + 0.02, d);
-  gl_FragColor.rgb *= 1.0 - dot * 0.32;
+  gl_FragColor.rgb *= 1.0 - dot * 0.16;
 
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.11, 0.07, 0.12), ink);
 }`;
@@ -77,10 +77,19 @@ export function createComicPass(renderer) {
     },
     render(scene, camera) {
       mat.uniforms.near.value = camera.near; mat.uniforms.far.value = camera.far;
+      camera.layers.set(0);
       renderer.setRenderTarget(rt);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
       renderer.render(qScene, qCam);
+      // letter badges and hearts go on top untouched, so they stay readable
+      camera.layers.set(1);
+      const ac = renderer.autoClear, bg = scene.background;
+      renderer.autoClear = false; scene.background = null;
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+      renderer.autoClear = ac; scene.background = bg;
+      camera.layers.enable(0);
     },
   };
 }

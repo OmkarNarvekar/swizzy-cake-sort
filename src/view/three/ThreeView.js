@@ -58,6 +58,7 @@ export class ThreeView {
     scene.background = new THREE.Color(0x24505a);
     scene.fog = new THREE.Fog(0x24505a, 26, 60);
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+    this.camera.layers.enable(1);   // badges / hearts overlay layer
     this.camTarget = new THREE.Vector3(0, 0, 0.4);
     this.camBase = new THREE.Vector3();
     this.shake = 0;
@@ -240,20 +241,66 @@ export class ThreeView {
     }
   }
 
+  /** Tap a cat: she picks one of many little reactions, in her own voice. Tap fast for zoomies. */
   pokeCat(cat) {
     const u = cat.userData;
+    const now = performance.now();
+    u.taps = (now - (u.lastTap || 0) < 700) ? (u.taps || 0) + 1 : 1;
+    u.lastTap = now;
     if (u.poked) return;
     u.poked = true;
+    const p = cat === this.oreo ? 0.85 : cat === this.pixie ? 1.18 : 1;
+    const rig = u.rig, head = u.head;
+    const hearts = (n = 2) => this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3 * cat.scale.y, 0)), n);
+    const end = (ms = 500) => setTimeout(() => { u.poked = false; u.hop = false; }, ms);
+    if (u.taps >= 4) { u.taps = 0; this.catZoomies(cat, p); end(1700); return; }
+    const acts = [
+      () => { sfx.play('meow', { p }); this.catReact('hop', cat); hearts(); end(); },
+      () => { sfx.play('purr', { len: 1.2 }); u.hop = true; tween({ dur: 1.1, onUpdate: (k) => { rig.rotation.z = Math.sin(k * 30) * 0.06 * (1 - k); rig.scale.x = 1 + Math.sin(k * 50) * 0.02; head.rotation.z = Math.sin(k * 6) * 0.25; } }); hearts(4); end(1100); },
+      () => { sfx.play('mew', { p }); u.hop = true; tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.y = k * Math.PI * 2; rig.position.y = Math.sin(Math.PI * k) * 0.35; } }).then(() => { rig.rotation.y = 0; }); hearts(); end(650); },
+      () => { sfx.play('trill', { p }); u.hop = true; tween({ dur: 0.7, onUpdate: (k) => { head.rotation.z = Math.sin(k * Math.PI) * 0.45; rig.position.y = Math.abs(Math.sin(k * Math.PI * 3)) * 0.08; } }); hearts(1); end(750); },
+      () => { sfx.play('yawn', { p }); u.hop = true; u.busy = true; tween({ dur: 1.0, onUpdate: (k) => { const s = Math.sin(Math.PI * k); rig.scale.set(1 + s * 0.12, 1 - s * 0.14, 1 + s * 0.2); head.rotation.x = -0.4 * s; } }).then(() => { rig.scale.set(1, 1, 1); u.busy = false; }); end(1050); },
+      () => { u.hop = true; tween({ dur: 0.35, onUpdate: (k) => { head.rotation.x = -0.3 * k; } }).then(() => { sfx.play('sneeze'); this.particles.spawn(cat.position.clone().add(new THREE.Vector3(0, 1.0 * cat.scale.y, 0.3)), { kind: 'sparkle', count: 6, speed: 1.2, up: 1, colors: [0xffffff, 0xdff3ff] }); return tween({ dur: 0.3, onUpdate: (k) => { head.rotation.x = 0.35 * Math.sin(Math.PI * k); rig.position.y = Math.sin(Math.PI * k) * 0.12; } }); }).then(() => sfx.play('mew', { p })); end(800); },
+      () => { sfx.play('longmeow', { p }); u.hop = true; tween({ dur: 0.8, onUpdate: (k) => { rig.scale.y = 1 + Math.sin(Math.PI * k) * 0.12; head.rotation.x = -0.35 * Math.sin(Math.PI * k); } }); hearts(2); end(850); },
+      () => { sfx.play('purr', { len: 0.9 }); u.hop = true; tween({ dur: 0.9, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.z = Math.sin(Math.PI * k) * 1.2 * (cat === this.oreo ? 1 : -1); rig.position.y = Math.sin(Math.PI * k) * 0.1; } }).then(() => sfx.play('mew', { p })); hearts(3); end(950); },
+    ];
+    let i = Math.floor(Math.random() * acts.length);
+    if (i === u.lastAct) i = (i + 1) % acts.length;
+    u.lastAct = i;
+    acts[i]();
+    // the other cat sometimes answers
+    const other = cat === this.oreo ? this.pixie : cat === this.pixie ? this.oreo : null;
+    if (other && Math.random() < 0.35) setTimeout(() => { sfx.play('mew', { p: other === this.oreo ? 0.85 : 1.18 }); this.catReact('hop', other); }, 450);
+  }
+
+  /** Four quick taps: the cat does zoomies, a lap out and back. */
+  catZoomies(cat, p) {
+    const u = cat.userData, rig = u.rig;
+    const home = cat.position.clone(), side = cat.position.x < 0 ? -1 : 1;
+    sfx.play('trill', { p });
+    u.hop = true;
+    tween({ dur: 1.5, ease: ease.inOutSine, onUpdate: (k) => {
+      const a = k * Math.PI * 2;
+      cat.position.set(home.x - side * Math.sin(a) * 1.4, home.y + Math.abs(Math.sin(k * Math.PI * 8)) * 0.2, home.z + (1 - Math.cos(a)) * 0.5);
+      rig.rotation.y = -side * a;
+    } }).then(() => { cat.position.copy(home); rig.rotation.y = 0; sfx.play('meow', { p }); this.squash(cat, 0.2, 0.4); });
+    this.particles.spawn(home.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'sparkle', count: 12, speed: 2, up: 1.5, emissive: true });
+  }
+
+  /** Every so often a cat does something on her own: a stretch, a meow, a yawn, a glance at the other. */
+  idleCat(dt) {
+    this.idleT = (this.idleT ?? 12) - dt;
+    if (this.idleT > 0) return;
+    this.idleT = 10 + Math.random() * 14;
+    const cat = Math.random() < 0.5 ? this.oreo : this.pixie;
+    if (!cat?.visible || cat.userData.poked || cat.userData.busy) return;
+    const p = cat === this.oreo ? 0.85 : 1.18;
+    const u = cat.userData;
     const r = Math.random();
-    if (r < 0.45) { sfx.play('meow'); this.catReact('hop', cat); }
-    else if (r < 0.8) this.catReact('purr', cat);
-    else {
-      sfx.play('meow');
-      const rig = u.rig; u.hop = true;
-      tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.y = k * Math.PI * 2; rig.position.y = Math.sin(Math.PI * k) * 0.35; } }).then(() => { rig.rotation.y = 0; u.hop = false; });
-    }
-    this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3 * cat.scale.y, 0)), 2);
-    setTimeout(() => { u.poked = false; }, 500);
+    if (r < 0.3) { sfx.play('mew', { p }); this.catReact('hop', cat); }
+    else if (r < 0.55) { sfx.play('yawn', { p }); u.busy = true; tween({ dur: 1.0, onUpdate: (k) => { const s = Math.sin(Math.PI * k); u.rig.scale.set(1 + s * 0.1, 1 - s * 0.12, 1 + s * 0.18); } }).then(() => { u.rig.scale.set(1, 1, 1); u.busy = false; }); }
+    else if (r < 0.8) { this.catReact('purr', cat); }
+    else { sfx.play('trill', { p }); const other = cat === this.oreo ? this.pixie : this.oreo; const prev = cat.userData.look; this.lookAtPoint(cat, other.position.clone().add(new THREE.Vector3(0, 0.8, 0))); setTimeout(() => { cat.userData.look = prev; }, 1500); }
   }
 
   pokeSwan(sw) {
@@ -911,6 +958,7 @@ export class ThreeView {
     }
     this.particles.update(dt);
     this.updateCats(dt);
+    this.idleCat(dt);
     if ((this.swanTimer -= dt) <= 0) { this.swanTimer = 14 + Math.random() * 10; this.ambientSwans(); }
     if (this.showcase?.visible) {
       this.showCake.rotation.y += dt * 0.4;
@@ -924,7 +972,7 @@ export class ThreeView {
     // letter badges bob
     for (const o of [...this.plates.values(), ...this.tray]) {
       if (!o) continue;
-      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.72 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
+      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.8 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
     }
     if (this.feverOn) {
       this.confettiT -= dt;
