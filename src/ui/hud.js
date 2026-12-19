@@ -1,0 +1,154 @@
+// In-run HUD: neon SWIZZY sign scoreboard, score, coins, boosters, floating text.
+import { h, createSign, coinIco, toast } from './dom.js';
+import { CONFIG } from '../content/config.js';
+import { FLAVOUR, STAMPS } from '../content/flavours.js';
+import { tween, ease } from '../core/tween.js';
+import { sfx } from '../core/audio.js';
+
+const BOOSTERS = [
+  { id: 'hammer', ico: '🔨', hint: 'Tap a plate to smash it' },
+  { id: 'shuffle', ico: '🔀', hint: '' },
+  { id: 'swap', ico: '🔁', hint: 'Tap two plates to swap them' },
+];
+
+export function createHud(root, { onBooster, onHome, getView }) {
+  const sign = createSign(new Array(6).fill(false));
+  const score = h('div', { class: 'score' }, '0');
+  const mult = h('span', { class: 'chip mult', style: 'display:none' }, 'x1');
+  const fev = h('span', { class: 'chip fev', style: 'display:none' }, 'FEVER');
+  const coinsTxt = h('span', {}, '0');
+  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, fev));
+  const home = h('button', { class: 'icon-btn corner left', 'aria-label': 'Menu', onclick: () => { sfx.play('button'); onHome(); } }, '🏠');
+  const coins = h('div', { class: 'corner right coins' }, coinIco(), coinsTxt);
+  const btns = {};
+  const bar = h('div', { class: 'boosters' }, ...BOOSTERS.map((b) => {
+    const n = h('span', { class: 'n' }, '0');
+    const el = h('button', { class: 'boost', 'aria-label': b.id, onclick: () => onBooster(b.id) }, b.ico, n);
+    btns[b.id] = { el, n };
+    return el;
+  }));
+  const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, coins, bar);
+  [home, coins, bar].forEach((e) => { e.style.pointerEvents = 'auto'; });
+  let banner = null;
+  let shownScore = 0, scoreTarget = 0;
+  let lit = new Array(6).fill(false), feverOn = false;
+
+  function fx(text, x, y, cls = '', rise = 70, dur = 0.9) {
+    const el = h('div', { class: 'fx ' + cls, style: `left:${x}px;top:${y}px` }, text);
+    wrap.append(el);
+    tween({ dur, ease: ease.outCubic, onUpdate: (k) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI)})`; el.style.opacity = k > 0.7 ? (1 - k) / 0.3 : 1; } }).then(() => el.remove());
+  }
+
+  function setBoosters(save) {
+    for (const b of BOOSTERS) {
+      const { n } = btns[b.id];
+      const c = save.boosters[b.id];
+      n.className = 'n' + (c > 0 ? '' : ' price');
+      n.replaceChildren(...(c > 0 ? [String(c)] : [coinIco(), String(CONFIG.prices[b.id])]));
+    }
+  }
+  function setCoins(v) { coinsTxt.textContent = v; }
+
+  function renderSign(popIdx = -1) {
+    sign.el.classList.toggle('fever', feverOn);
+    sign.set(feverOn ? lit.map(() => true) : lit, popIdx);
+  }
+
+  async function flyLetter(b) {
+    const view = getView();
+    const from = view.screenPos(b.at, 0.8);
+    const target = sign.letters[b.li].getBoundingClientRect();
+    const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
+    const el = h('div', { class: 'fly', style: `left:${from.x}px;top:${from.y}px` }, b.letter);
+    wrap.append(el);
+    await tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => {
+      const x = from.x + (tx - from.x) * k, y = from.y + (ty - from.y) * k - Math.sin(Math.PI * k) * 80;
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      el.style.transform = `translate(-50%,-50%) scale(${1.4 - 0.5 * k}) rotate(${k * 360}deg)`;
+    } });
+    el.remove();
+    lit[b.li] = true;
+    sfx.play('letter');
+    renderSign(b.li);
+  }
+
+  return {
+    el: wrap,
+    show(v) { wrap.style.display = v ? '' : 'none'; },
+    reset(save) {
+      lit = new Array(6).fill(false); feverOn = false; shownScore = scoreTarget = 0; score.textContent = '0';
+      mult.style.display = 'none'; fev.style.display = 'none';
+      sign.el.classList.remove('warn', 'crit');
+      renderSign(); setBoosters(save); setCoins(save.coins); this.disarm();
+    },
+    setBoosters, setCoins,
+    arm(id) {
+      this.disarm();
+      btns[id].el.classList.add('armed');
+      const hint = BOOSTERS.find((b) => b.id === id).hint;
+      banner = h('div', { class: 'banner' }, hint, h('button', { onclick: () => onBooster(id) }, 'Cancel'));
+      wrap.append(banner);
+    },
+    disarm() { Object.values(btns).forEach((b) => b.el.classList.remove('armed')); banner?.remove(); banner = null; },
+    toast: (t) => toast(wrap, t),
+    insets() { return { top: top.getBoundingClientRect().bottom + 6, bottom: window.innerHeight - bar.getBoundingClientRect().top + 4 }; },
+
+    tick(dt) {
+      if (shownScore !== scoreTarget) {
+        shownScore += Math.max(1, Math.ceil((scoreTarget - shownScore) * Math.min(1, dt * 10)));
+        if (shownScore > scoreTarget) shownScore = scoreTarget;
+        score.textContent = shownScore.toLocaleString();
+      }
+    },
+
+    /** React to a beat (runs alongside the view's animation). */
+    async beat(b) {
+      const view = getView();
+      switch (b.type) {
+        case 'complete': {
+          const p = view.screenPos(b.at, 1.2);
+          fx('+' + b.points.toLocaleString(), p.x, p.y, b.gold ? 'big' : '');
+          if (b.combo >= 2) setTimeout(() => fx(`x${b.combo} COMBO!`, p.x, p.y - 40, 'combo', 90, 1.1), 120);
+          if (b.gold) setTimeout(() => fx('🦢 GOLDEN SWAN! +' + CONFIG.coins.gold, window.innerWidth / 2, window.innerHeight * 0.45, 'big', 60, 1.6), 200);
+          sfx.play('coin');
+          if (b.firstBake) this.toast(`New in your Cake Book: ${FLAVOUR[b.f].name}!`);
+          break;
+        }
+        case 'letter':
+          if (b.dup) { const p = view.screenPos(b.at, 1.2); fx('+' + CONFIG.coins.dupLetter + ' 🪙', p.x, p.y - 30); break; }
+          await flyLetter(b);
+          break;
+        case 'fever':
+          feverOn = b.on;
+          renderSign();
+          if (b.on) {
+            fx('SWIZZY FEVER!', window.innerWidth / 2, window.innerHeight * 0.42, 'big', 40, 1.8);
+            setTimeout(() => fx(`Multiplier x${b.mult} · +${b.coins} 🪙`, window.innerWidth / 2, window.innerHeight * 0.42 + 50, 'combo', 40, 1.6), 300);
+            sfx.play('spelled');
+          }
+          break;
+        case 'egg': {
+          const cp = view.catScreenPos(b.who);
+          fx(b.who === 'oreo' ? 'Mrrrp! 🐾' : 'ZOOMIES! ✨', cp.x, cp.y, 'combo', 50, 1.3);
+          if (b.first) this.toast(`Stamp unlocked: ${STAMPS.find((s) => s.id === 'egg:' + b.who).name}!`);
+          if (b.hat) setTimeout(() => this.toast('Oreo found a cake hat 🎩'), 1200);
+          break;
+        }
+        case 'newFlavour': this.toast(`New cake joins: ${FLAVOUR[b.f].name}`); break;
+        case 'state': {
+          scoreTarget = b.score;
+          setCoins(b.coins);
+          setBoosters({ boosters: b.boosters });
+          mult.style.display = b.mult > 1 ? '' : 'none';
+          mult.textContent = 'x' + b.mult;
+          fev.style.display = b.fever > 0 ? '' : 'none';
+          fev.textContent = `FEVER · ${b.fever} moves`;
+          if (!feverOn) { lit = b.lit; renderSign(); }
+          sign.el.classList.toggle('warn', b.fill >= CONFIG.danger.warn && b.fill < CONFIG.danger.crit);
+          sign.el.classList.toggle('crit', b.fill >= CONFIG.danger.crit);
+          break;
+        }
+      }
+    },
+  };
+}

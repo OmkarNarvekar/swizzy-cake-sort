@@ -20,6 +20,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const letters = createLetters();
   const st = { mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
   let tray = [];
+  const startedAt = Date.now();
 
   const activeCount = () => Math.min(FLAVOURS.length, CONFIG.startFlavours + Math.floor(st.cakes / CONFIG.flavourEvery));
   const activeFlavours = () => FLAVOURS.slice(0, activeCount()).map((f) => f.id);
@@ -65,7 +66,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       b.combo = st.combo;
       b.points = CONFIG.cakeScore * st.combo * st.mult * (feverOn ? CONFIG.feverMult : 1);
       let coins = CONFIG.coins.cake + CONFIG.coins.comboStep * (st.combo - 1);
-      if (b.tags.some((t) => t.tag === 'gold')) { coins += CONFIG.coins.gold; b.gold = true; b.firstGold = stamp('gold'); }
+      if (b.tags.some((t) => t.tag === 'gold')) { coins += CONFIG.coins.gold; b.gold = true; b.firstGold = stamp('gold'); save.stats.golds++; }
       if (feverOn) coins *= 2;
       b.coins = coins;
       st.score += b.points;
@@ -207,6 +208,15 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       } else if (newBest) save.best = st.score;
       if (newBest && st.score > 0) bonus += CONFIG.coins.newBest;
       addCoins(bonus);
+      // personal records: one entry per day
+      const day = todayKey();
+      const h = (save.history[day] ||= { best: 0, daily: 0, runs: 0, cakes: 0, combo: 0, swizzys: 0, coins: 0 });
+      h.runs++; h.cakes += st.cakes; h.swizzys += st.spelled; h.coins += st.coinsEarned;
+      h.combo = Math.max(h.combo, st.bestCombo);
+      if (st.mode === 'daily') h.daily = Math.max(h.daily, st.score); else h.best = Math.max(h.best, st.score);
+      save.stats.bestCombo = Math.max(save.stats.bestCombo, st.bestCombo);
+      save.stats.coinsEarned += st.coinsEarned;
+      save.stats.playMs += Date.now() - startedAt;
       onSave();
       return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: newBest && st.score > 0, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, bonus, mode: st.mode };
     },

@@ -1,0 +1,635 @@
+// v1 renderer: soft 3D bakery with Three.js. Implements the View contract (see ../View.js).
+import * as THREE from 'three';
+import { tween, to, ease, wait } from '../../core/tween.js';
+import { sfx } from '../../core/audio.js';
+import { CONFIG } from '../../content/config.js';
+import { FLAVOUR } from '../../content/flavours.js';
+import * as M from './models.js';
+import { createParticles } from './particles.js';
+
+const { cols, rows } = CONFIG.board;
+const S = M.CELL;
+const BW = cols * S + 0.5;
+const BD = rows * S + 0.5;
+const TRAY_Z = BD / 2 + 1.2;
+const STREAM_Z = -BD / 2 - 1.55;
+const GROUND_Y = -0.26;
+const key = ([c, r]) => c + ',' + r;
+export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * S);
+const trayPos = (i) => new THREE.Vector3((i - 1) * 1.55, 0, TRAY_Z);
+const lerp = (a, b, t) => a + (b - a) * t;
+const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
+
+export class ThreeView {
+  init(container) {
+    this.container = container;
+    this.insets = { top: 140, bottom: 110 };
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    container.appendChild(r.domElement);
+
+    const scene = (this.scene = new THREE.Scene());
+    scene.background = new THREE.Color(0xfbeedd);
+    scene.fog = new THREE.Fog(0xfbeedd, 26, 60);
+    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+    this.camTarget = new THREE.Vector3(0, 0, 0.4);
+    this.camBase = new THREE.Vector3();
+    this.shake = 0;
+
+    scene.add(new THREE.HemisphereLight(0xfff6ea, 0xc9a98a, 1.35));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+    sun.position.set(3.5, 11, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 30 });
+    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.0015;
+    scene.add(sun);
+
+    this.buildScenery();
+    this.particles = createParticles(scene);
+    this.raycaster = new THREE.Raycaster();
+    this.plates = new Map();   // plateId -> Group
+    this.cellMap = new Map();  // "c,r" -> plateId
+    this.tray = [null, null, null];
+    this.drag = null;
+    this.feverOn = false; this.confettiT = 0;
+    this.danger = 0;
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    window.visualViewport?.addEventListener('resize', () => this.resize());
+  }
+
+  // ---------------- scenery ----------------
+  buildScenery() {
+    const s = this.scene;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.mat(0xf6e2c8, { roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
+    s.add(ground);
+
+    const slab = M.makeSlab(BW, BD, 0.14, 0xd99a62);
+    slab.position.y = -0.2;
+    s.add(slab);
+    this.discs = new Map();
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const d = M.makeCellDisc();
+      d.position.copy(cellPos(c, r)); d.position.y = 0.004;
+      s.add(d); this.discs.set(key([c, r]), d);
+    }
+    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0xe8b47f);
+    shelf.position.set(0, -0.16, TRAY_Z);
+    s.add(shelf);
+
+    // stream for swan boats
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), M.mat(0x8fd8ea, { roughness: 0.25, metalness: 0.05 }));
+    water.rotation.x = -Math.PI / 2; water.position.set(0, GROUND_Y + 0.01, STREAM_Z);
+    s.add(water);
+    this.ripples = [];
+    for (let i = 0; i < 9; i++) {
+      const rp = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.5, 2, 6), M.mat(0xffffff, { roughness: 0.2, transparent: true, opacity: 0.7 }));
+      rp.rotation.z = Math.PI / 2; rp.rotation.y = 0;
+      rp.position.set(-10 + i * 2.4, GROUND_Y + 0.02, STREAM_Z + (i % 3 - 1) * 0.4);
+      s.add(rp); this.ripples.push(rp);
+    }
+    // reeds
+    for (let i = 0; i < 8; i++) {
+      const reed = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.5, 2, 6), M.mat(0x7cc47f));
+      reed.position.set((i < 4 ? -1 : 1) * (3.2 + (i % 4) * 0.35), GROUND_Y + 0.25, STREAM_Z + 0.8 + (i % 2) * 0.2);
+      reed.rotation.z = (i % 2 ? 0.15 : -0.12);
+      s.add(reed);
+    }
+
+    // the cats
+    const catZ = -BD / 2 - 0.55;
+    this.oreo = M.makeCat({ fur: 0x232228, white: 0xfdfbf7 });
+    this.pixie = M.makeCat({ fur: 0xe8893a, white: 0xfffaf2, patch: 0x3a2618, earTip: 0x2a1c14, tailTip: 0x3a2618 });
+    this.oreo.userData.home = new THREE.Vector3(-1.65, GROUND_Y, catZ);
+    this.pixie.userData.home = new THREE.Vector3(1.65, GROUND_Y, catZ);
+    for (const cat of [this.oreo, this.pixie]) {
+      cat.position.copy(cat.userData.home);
+      cat.scale.setScalar(0.78);
+      cat.userData.baseScale = 0.78;
+      cat.rotation.y = cat === this.oreo ? 0.25 : -0.25;
+      cat.userData.baseRotY = cat.rotation.y;
+      s.add(cat);
+    }
+    const b1 = M.makeBowl('OREO', 0x6c8cff); b1.position.set(-2.55, GROUND_Y, catZ + 0.25); s.add(b1);
+    const b2 = M.makeBowl('PIXIE', 0xff8c5a); b2.position.set(2.55, GROUND_Y, catZ + 0.25); s.add(b2);
+    this.cats = [this.oreo, this.pixie];
+  }
+
+  // ---------------- layout ----------------
+  setInsets(top, bottom) { this.insets = { top, bottom }; this.resize(); }
+
+  resize() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.w = w; this.h = h;
+    this.renderer.setSize(w, h);
+    const cam = this.camera;
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+
+    const top = 1 - (2 * this.insets.top) / h;
+    const bottom = -1 + (2 * this.insets.bottom) / h;
+    const pts = [
+      [-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
+      [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55],
+    ].map((p) => new THREE.Vector3(...p));
+    const elev = THREE.MathUtils.degToRad(56);
+    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
+    const up = new THREE.Vector3(0, Math.cos(elev), -Math.sin(elev));
+    const target = new THREE.Vector3(0, 0, 0.5);
+    const place = (d) => { cam.position.copy(target).addScaledVector(dir, d); cam.lookAt(target); cam.updateMatrixWorld(); };
+    const bounds = () => {
+      let minY = 9, maxY = -9, maxX = 0;
+      for (const p of pts) { const v = p.clone().project(cam); minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y); maxX = Math.max(maxX, Math.abs(v.x)); }
+      return { minY, maxY, maxX };
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      let lo = 4, hi = 80;
+      for (let i = 0; i < 28; i++) {
+        const d = (lo + hi) / 2; place(d);
+        const b = bounds();
+        const span = (b.maxY - b.minY) <= (top - bottom) * 0.97 && b.maxX <= 0.97;
+        if (span) hi = d; else lo = d;
+      }
+      place(hi);
+      const b = bounds();
+      const shift = ((b.maxY + b.minY) / 2 - (top + bottom) / 2);
+      const visH = 2 * hi * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+      target.addScaledVector(up, shift * visH / 2);
+    }
+    this.camTarget.copy(target);
+    this.camBase.copy(cam.position);
+  }
+
+  // ---------------- screen helpers ----------------
+  screenOf(v3) {
+    const v = v3.clone().project(this.camera);
+    return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h };
+  }
+  screenPos(at, y = 0.6) { const p = cellPos(...at); p.y = y; return this.screenOf(p); }
+  catScreenPos(who) { const c = who === 'oreo' ? this.oreo : this.pixie; return this.screenOf(c.position.clone().add(new THREE.Vector3(0, 1.4, 0))); }
+
+  rayToPlane(x, y, planeY) {
+    const ndc = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY), hit) ? hit : null;
+  }
+  cellAtWorld(p, tol = 0.62) {
+    const c = Math.round(p.x / S + (cols - 1) / 2), r = Math.round(p.z / S + (rows - 1) / 2);
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
+    const cp = cellPos(c, r);
+    return Math.hypot(cp.x - p.x, cp.z - p.z) <= S * tol ? [c, r] : null;
+  }
+  /** Screen point -> board cell (for boosters). */
+  pickCell(x, y) { const p = this.rayToPlane(x, y, 0.15); return p ? this.cellAtWorld(p, 0.7) : null; }
+  /** Screen point -> tray slot index or null. Generous touch area. */
+  trayHit(x, y) {
+    const p = this.rayToPlane(x, y, 0.1); if (!p) return null;
+    let best = null, bd = 0.95;
+    this.tray.forEach((o, i) => { if (!o) return; const d = Math.hypot(p.x - trayPos(i).x, p.z - trayPos(i).z); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  hasPlate(at) { return this.cellMap.has(key(at)); }
+  plateAt(at) { return this.plates.get(this.cellMap.get(key(at))); }
+
+  highlight(cell, mode = 'ok') {
+    for (const [k, d] of this.discs) {
+      const on = cell && k === key(cell);
+      d.material.color.setHex(on ? (mode === 'ok' ? 0xfff2a8 : mode === 'pick' ? 0xb8f0ff : 0xffc2c2) : 0xf7e6cc);
+      d.scale.setScalar(on ? 1.06 : 1);
+    }
+  }
+
+  // ---------------- drag ----------------
+  startDrag(i) {
+    const obj = this.tray[i]; if (!obj) return false;
+    this.drag = { i, obj, target: obj.position.clone(), cell: null };
+    to(obj.scale, { x: 1.12, y: 1.12, z: 1.12 }, 0.16, ease.outBack);
+    sfx.play('hop', { i: 2 });
+    return true;
+  }
+  dragTo(x, y) {
+    if (!this.drag) return;
+    const p = this.rayToPlane(x, y, 0.55); if (!p) return;
+    // lift the plate a bit above the finger so it stays visible
+    p.z -= 0.95;
+    this.drag.target.copy(p);
+    const cell = this.cellAtWorld(p, 0.75);
+    const free = cell && !this.hasPlate(cell);
+    this.drag.cell = free ? cell : null;
+    this.highlight(cell, free ? 'ok' : 'bad');
+  }
+  /** Returns the cell under the dragged plate (or null). */
+  endDrag() { const c = this.drag?.cell ?? null; this.highlight(null); return c; }
+  dropBack(i) {
+    const obj = this.tray[i]; this.drag = null; if (!obj) return;
+    const from = obj.position.clone(), dest = trayPos(i);
+    tween({ dur: 0.32, ease: ease.outBack, onUpdate: (k) => { obj.position.lerpVectors(from, dest, k); } });
+    to(obj.scale, { x: 1, y: 1, z: 1 }, 0.25, ease.outBack);
+  }
+
+  // ---------------- run lifecycle ----------------
+  reset() {
+    for (const o of this.plates.values()) this.scene.remove(o);
+    for (const o of this.tray) if (o) this.scene.remove(o);
+    this.plates.clear(); this.cellMap.clear(); this.tray = [null, null, null];
+    this.drag = null; this.fever(false); this.setDanger(0);
+    this.cats.forEach((c) => { c.userData.mood = 'idle'; });
+    if (this.oreo.userData.hat) { this.oreo.userData.head.remove(this.oreo.userData.hat); this.oreo.userData.hat = null; }
+  }
+
+  async play(beats) { for (const b of beats) await this.beat(b); }
+
+  beat(b) {
+    const h = this['on_' + b.type];
+    return h ? h.call(this, b) : Promise.resolve();
+  }
+
+  // ---------------- beats ----------------
+  async on_tray(b) {
+    if (b.reroll) {
+      this.tray.forEach((o) => o && to(o.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.18, ease.inQuad).then(() => this.scene.remove(o)));
+      await wait(0.15);
+    }
+    sfx.play('swoosh');
+    const jobs = b.plates.map((p, i) => {
+      if (!p) { this.tray[i] = null; return null; }
+      const obj = M.makePlate(p);
+      this.scene.add(obj);
+      this.tray[i] = obj;
+      const dest = trayPos(i), from = dest.clone().add(new THREE.Vector3(7, 0, 0));
+      obj.position.copy(from);
+      return tween({ dur: 0.42, delay: i * 0.08, ease: ease.outBack, onUpdate: (k) => obj.position.lerpVectors(from, dest, k) });
+    });
+    await Promise.all(jobs.filter(Boolean));
+  }
+
+  async on_place(b) {
+    const obj = this.tray[b.trayIndex];
+    this.tray[b.trayIndex] = null;
+    this.drag = null;
+    this.plates.set(b.plateId, obj);
+    this.cellMap.set(key(b.at), b.plateId);
+    const from = obj.position.clone(), dest = cellPos(...b.at);
+    await tween({ dur: 0.14, ease: ease.inQuad, onUpdate: (k) => { obj.position.lerpVectors(from, dest, k); } });
+    sfx.play('place');
+    to(obj.rotation, { z: 0, x: 0 }, 0.2);
+    this.squash(obj, 0.32);
+    this.cats.forEach((c) => this.lookAtPoint(c, dest));
+    await wait(0.08);
+  }
+
+  squash(obj, amt = 0.25, dur = 0.5) {
+    const b = obj.userData.baseScale ?? 1;
+    obj.scale.set(b * (1 + amt * 0.6), b * (1 - amt), b * (1 + amt * 0.6));
+    return to(obj.scale, { x: b, y: b, z: b }, dur, ease.outElastic);
+  }
+
+  layout(obj, order, dur = 0.22, skip = new Set()) {
+    order.forEach((id, i) => {
+      const sl = obj.userData.slices.get(id);
+      if (!sl || skip.has(id)) return;
+      const tgt = M.slotAngle(i);
+      sl.rotation.y = nearAngle(sl.rotation.y, tgt);
+      to(sl.rotation, { y: tgt }, dur, ease.outBack);
+    });
+  }
+
+  async on_transfer(b) {
+    const src = this.plateAt(b.from), dst = this.plateAt(b.to);
+    if (!src || !dst) return;
+    this.chain = (this.chain || 0) + 1;
+    const speed = Math.max(0.55, 1 - this.chain * 0.06);
+    const moving = new Set(b.sliceIds);
+    this.layout(dst, b.toOrder, 0.2, moving);
+    const hops = b.sliceIds.map((id, k) => {
+      const sl = src.userData.slices.get(id);
+      if (!sl) return null;
+      src.userData.slices.delete(id);
+      dst.userData.slices.set(id, sl);
+      dst.userData.holder.attach(sl);
+      sl.scale.set(1, 1, 1);
+      const from = sl.position.clone();
+      const rotFrom = sl.rotation.y;
+      const tgtRot = M.slotAngle(b.toOrder.indexOf(id));
+      const rf = nearAngle(rotFrom, tgtRot);
+      const fx = sl.rotation.x, fz = sl.rotation.z;
+      const delay = k * 0.075 * speed;
+      setTimeout(() => sfx.play('hop', { i: k + (this.chain % 4) }), delay * 1000);
+      return tween({
+        dur: 0.34 * speed, delay, ease: ease.inOutSine,
+        onUpdate: (t) => {
+          sl.position.set(lerp(from.x, 0, t), lerp(from.y, 0, t) + Math.sin(Math.PI * t) * 0.85, lerp(from.z, 0, t));
+          sl.rotation.set(lerp(fx, 0, t), lerp(rf, tgtRot, t), lerp(fz, 0, t));
+        },
+      });
+    });
+    this.layout(src, b.fromOrder, 0.25);
+    await Promise.all(hops.filter(Boolean));
+    sfx.play('land');
+    this.wobble(dst);
+  }
+
+  wobble(obj) {
+    const h = obj.userData.holder;
+    h.scale.set(1.12, 0.84, 1.12);
+    to(h.scale, { x: 1, y: 1, z: 1 }, 0.45, ease.outElastic);
+  }
+
+  async on_clear(b) {
+    const obj = this.plates.get(b.plateId);
+    if (!obj) return;
+    this.plates.delete(b.plateId);
+    if (this.cellMap.get(key(b.at)) === b.plateId) this.cellMap.delete(key(b.at));
+    sfx.play('clear');
+    to(obj.rotation, { y: obj.rotation.y + 2 }, 0.25, ease.inQuad);
+    await to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.22, ease.inQuad);
+    this.scene.remove(obj);
+  }
+
+  async on_wild(b) {
+    const obj = this.plates.get(b.plateId);
+    if (!obj) return;
+    for (const id of b.sliceIds) {
+      const sl = obj.userData.slices.get(id);
+      if (sl) { const s = { ...sl.userData.slice, f: b.f }; M.dressSlice(sl, s); M.setGap(sl, M.GAP); }
+    }
+    this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { kind: 'sparkle', count: 14, colors: [0xffffff, 0xffe066, 0x9be8ff], emissive: true, speed: 1.6, up: 2.5, gravity: 3 });
+    sfx.play('letter');
+    this.layout(obj, b.order);
+    await wait(0.25);
+  }
+
+  async on_complete(b) {
+    this.chain = 0;
+    const obj = this.plates.get(b.plateId);
+    if (!obj) return;
+    this.plates.delete(b.plateId);
+    if (this.cellMap.get(key(b.at)) === b.plateId) this.cellMap.delete(key(b.at));
+    const fl = FLAVOUR[b.f];
+    // close the gaps -> whole cake
+    for (const sl of obj.userData.slices.values()) {
+      const g0 = sl.userData.gap;
+      tween({ dur: 0.14, onUpdate: (k) => M.setGap(sl, g0 * (1 - k)) });
+    }
+    await wait(0.12);
+    sfx.play('pop', { combo: b.combo || 1 });
+    const y0 = obj.position.y;
+    to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, 0.22, ease.outBack);
+    await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; obj.rotation.y = k * 0.6; } });
+    const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
+    this.particles.spawn(at, { count: 22, colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2, up: 3.6 });
+    if (b.gold) this.particles.spawn(at, { count: 26, kind: 'sparkle', colors: [0xffd700, 0xfff1a8], emissive: true, speed: 3.5, up: 4 });
+    if ((b.combo || 1) >= 4) this.shake = Math.min(0.35, 0.08 * b.combo);
+    if ((b.combo || 1) >= 2) this.catReact('purr');
+    else this.catReact('hop', Math.random() < 0.5 ? this.oreo : this.pixie);
+    this.sailAway(obj);
+    await wait(0.1);
+  }
+
+  sailAway(obj) {
+    const swan = M.makeSwan();
+    const tx = THREE.MathUtils.clamp(obj.position.x, -2.2, 2.2);
+    swan.position.set(-8, GROUND_Y, STREAM_Z);
+    swan.scale.setScalar(0.9);
+    swan.userData.baseScale = 0.9;
+    this.scene.add(swan);
+    const from = obj.position.clone();
+    const seatWorld = new THREE.Vector3(tx - 0.05 * 0.9, GROUND_Y + 0.36 * 0.9, STREAM_Z);
+    tween({ dur: 0.6, ease: ease.outCubic, onUpdate: (k) => { swan.position.x = lerp(-8, tx, k); } });
+    tween({
+      dur: 0.6, ease: ease.inOutSine,
+      onUpdate: (k) => { obj.position.lerpVectors(from, seatWorld, k); obj.position.y += Math.sin(Math.PI * k) * 1.4; obj.scale.setScalar(lerp(1.22, 0.62, k)); },
+    }).then(() => {
+      swan.userData.seat.attach(obj);
+      sfx.play('swoosh');
+      this.squash(swan, 0.15, 0.4);
+      return tween({ dur: 2.8, delay: 0.15, ease: ease.inQuad, onUpdate: (k) => { swan.position.x = lerp(tx, 10, k); swan.position.y = GROUND_Y + Math.sin(k * 20) * 0.03; } });
+    }).then(() => this.scene.remove(swan));
+  }
+
+  async on_smash(b) {
+    const obj = this.plates.get(b.plateId);
+    if (!obj) return;
+    this.plates.delete(b.plateId);
+    this.cellMap.delete(key(b.at));
+    await tween({ dur: 0.18, onUpdate: (k) => { obj.rotation.z = Math.sin(k * 30) * 0.12 * (1 - k); } });
+    sfx.play('smash');
+    this.shake = 0.18;
+    const colors = [...obj.userData.slices.values()].map((s) => FLAVOUR[s.userData.slice.f]?.frosting ?? 0xffffff);
+    this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'crumb', count: 20, colors: colors.length ? colors : [0xffffff], speed: 3, up: 3 });
+    await to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.15, ease.inQuad);
+    this.scene.remove(obj);
+  }
+
+  async on_swap(b) {
+    const A = this.plateAt(b.a), B = this.plateAt(b.b);
+    const ka = key(b.a), kb = key(b.b);
+    const ida = this.cellMap.get(ka), idb = this.cellMap.get(kb);
+    this.cellMap.delete(ka); this.cellMap.delete(kb);
+    if (ida) this.cellMap.set(kb, ida);
+    if (idb) this.cellMap.set(ka, idb);
+    const pa = cellPos(...b.a), pb = cellPos(...b.b);
+    sfx.play('swoosh');
+    await tween({
+      dur: 0.4, ease: ease.inOutSine,
+      onUpdate: (k) => {
+        if (A) { A.position.lerpVectors(pa, pb, k); A.position.y = Math.sin(Math.PI * k) * 0.9; }
+        if (B) { B.position.lerpVectors(pb, pa, k); B.position.y = Math.sin(Math.PI * k) * 0.5; }
+      },
+    });
+    if (A) this.squash(A, 0.2);
+    if (B) this.squash(B, 0.2);
+  }
+
+  on_egg(b) {
+    if (b.who === 'oreo') this.oreoEgg(b); else this.pixieZoomies();
+    return wait(0.15);
+  }
+
+  on_fever(b) { this.fever(b.on); if (b.on) { sfx.play('fever'); this.shake = 0.25; } return Promise.resolve(); }
+  on_state(b) { this.setDanger(b.fill); return Promise.resolve(); }
+  on_over() { this.cats.forEach((c) => { c.userData.mood = 'sad'; }); return wait(0.4); }
+
+  // ---------------- cats ----------------
+  lookAtPoint(cat, p) { cat.userData.look = p.clone(); }
+
+  catReact(kind, only) {
+    const list = only ? [only] : this.cats;
+    for (const cat of list) {
+      const rig = cat.userData.rig;
+      cat.userData.hop = true;
+      const done = () => { cat.userData.hop = false; };
+      if (kind === 'hop') {
+        tween({ dur: 0.42, ease: ease.linear, onUpdate: (k) => { rig.position.y = Math.sin(Math.PI * k) * 0.45; } }).then(() => { done(); this.squash(rig, 0.15, 0.4); });
+      } else if (kind === 'purr') {
+        sfx.play('purr');
+        tween({ dur: 0.7, onUpdate: (k) => { rig.rotation.z = Math.sin(k * 40) * 0.07 * (1 - k); rig.position.y = Math.abs(Math.sin(k * 12)) * 0.08; } }).then(done);
+      }
+    }
+  }
+
+  async oreoEgg(b) {
+    const cat = this.oreo, u = cat.userData;
+    if (u.busy) return;
+    u.busy = true;
+    const home = u.home.clone(), dest = cellPos(...b.at);
+    dest.y = 0;
+    await wait(0.35);
+    sfx.play('meow');
+    await tween({ dur: 0.5, ease: ease.inOutSine, onUpdate: (k) => { cat.position.lerpVectors(home, dest, k); cat.position.y += Math.sin(Math.PI * k) * 1.6; } });
+    this.squash(cat, 0.25, 0.5);
+    this.particles.spawn(dest.clone().add(new THREE.Vector3(0, 0.4, 0)), { count: 12, colors: [0x241815, 0xf6f1ea], kind: 'crumb', speed: 2, up: 2.5 });
+    await tween({ dur: 0.45, ease: ease.outBack, onUpdate: (k) => { cat.rotation.y = u.baseRotY + k * Math.PI * 2; } });
+    if (b.hat && !u.hat) {
+      const hat = M.makeSlice({ id: -1, f: 'oreo', tag: null });
+      hat.scale.setScalar(0.75); hat.position.set(-0.15, 0.3, -0.05); hat.rotation.z = 0.25;
+      u.head.add(hat); u.hat = hat;
+      this.particles.spawn(cat.position.clone().add(new THREE.Vector3(0, 1.3, 0)), { kind: 'sparkle', count: 16, colors: [0xffe066, 0xffffff], emissive: true });
+    }
+    sfx.play('purr');
+    await wait(0.25);
+    await tween({ dur: 0.5, ease: ease.inOutSine, onUpdate: (k) => { cat.position.lerpVectors(dest, home, k); cat.position.y += Math.sin(Math.PI * k) * 1.3; } });
+    this.squash(cat, 0.2, 0.45);
+    cat.rotation.y = u.baseRotY;
+    u.busy = false;
+  }
+
+  async pixieZoomies() {
+    const cat = this.pixie, u = cat.userData;
+    if (u.busy) return;
+    u.busy = true;
+    const m = 0.35, x0 = BW / 2 + m, z0 = BD / 2 + m;
+    const path = [u.home.clone(), new THREE.Vector3(x0, GROUND_Y, -z0), new THREE.Vector3(x0, GROUND_Y, z0), new THREE.Vector3(-x0, GROUND_Y, z0), new THREE.Vector3(-x0, GROUND_Y, -z0), new THREE.Vector3(x0, GROUND_Y, -z0), u.home.clone()];
+    const lens = path.slice(1).map((p, i) => p.distanceTo(path[i]));
+    const total = lens.reduce((a, b) => a + b, 0);
+    const dur = 2.6;
+    sfx.play('meow');
+    // plates hop in a wave as she passes
+    for (const obj of this.plates.values()) {
+      const ang = Math.atan2(obj.position.x, -obj.position.z); // 0 at back, clockwise
+      const frac = ((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2);
+      const delay = 0.25 + frac * (dur - 0.6);
+      const y0 = obj.position.y;
+      tween({ dur: 0.3, delay, onUpdate: (k) => { obj.position.y = y0 + Math.sin(Math.PI * k) * 0.35; } });
+    }
+    let sparkT = 0;
+    await tween({
+      dur, ease: ease.linear,
+      onUpdate: (k) => {
+        let d = k * total, i = 0;
+        while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
+        const a = path[i], bb = path[i + 1];
+        const t = Math.min(1, d / lens[i]);
+        const prev = cat.position.clone();
+        cat.position.lerpVectors(a, bb, t);
+        cat.position.y += Math.abs(Math.sin(k * 60)) * 0.12;
+        const dx = cat.position.x - prev.x, dz = cat.position.z - prev.z;
+        if (Math.abs(dx) + Math.abs(dz) > 1e-4) cat.rotation.y = Math.atan2(dx, dz);
+        if ((sparkT += 1) % 3 === 0) this.particles.spawn(cat.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { kind: 'sparkle', count: 2, colors: [0xffb347, 0xffffff, 0xffe066], emissive: true, speed: 0.5, up: 1, gravity: 1, life: 0.6 });
+      },
+    });
+    cat.position.copy(u.home);
+    cat.rotation.y = u.baseRotY;
+    this.squash(cat, 0.2, 0.45);
+    sfx.play('purr');
+    u.busy = false;
+  }
+
+  fever(on) {
+    this.feverOn = on;
+    this.cats.forEach((c) => { c.userData.mood = on ? 'dance' : 'idle'; });
+  }
+  setDanger(v) {
+    this.danger = v;
+    if (this.feverOn) return;
+    this.cats.forEach((c) => { if (c.userData.mood !== 'sad') c.userData.mood = v >= CONFIG.danger.warn ? 'worried' : 'idle'; });
+  }
+
+  updateCats(dt) {
+    const focus = this.drag ? this.drag.obj.position : null;
+    for (const cat of this.cats) {
+      const u = cat.userData;
+      u.t += dt;
+      const { rig, head, tailPivot, eyes, ears } = u;
+      const mood = u.mood;
+      // breathing
+      if (!u.busy) rig.scale.y += ((1 + Math.sin(u.t * 2.2) * 0.025) - rig.scale.y) * Math.min(1, dt * 10);
+      // tail
+      const tailAmp = mood === 'dance' ? 0.6 : mood === 'worried' ? 0.1 : 0.3;
+      tailPivot.rotation.z = Math.sin(u.t * (mood === 'dance' ? 7 : 2.3)) * tailAmp;
+      tailPivot.rotation.y = Math.sin(u.t * 1.3) * 0.2;
+      // blink
+      u.blink -= dt;
+      const closing = u.blink < 0.12 && u.blink > 0;
+      eyes.forEach((e) => { e.scale.y = closing || mood === 'sad' ? 0.15 : 1; });
+      if (u.blink <= 0) u.blink = 2 + Math.random() * 3.5;
+      // ears
+      const earBack = mood === 'worried' || mood === 'sad' ? -0.6 : 0;
+      ears.forEach((e) => { e.rotation.x += (earBack - e.rotation.x) * Math.min(1, dt * 8); });
+      // head look
+      let yaw = Math.sin(u.t * 0.5) * 0.2, pitch = 0.15;
+      const look = focus || u.look;
+      if (look) {
+        const d = look.clone().sub(cat.position);
+        yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z) - cat.rotation.y, -0.8, 0.8);
+        pitch = 0.35;
+      }
+      if (mood === 'sad') pitch = 0.5;
+      head.rotation.y += (yaw - head.rotation.y) * Math.min(1, dt * 6);
+      head.rotation.x += (pitch - head.rotation.x) * Math.min(1, dt * 6);
+      head.rotation.z = mood === 'worried' ? Math.sin(u.t * 9) * 0.04 : mood === 'dance' ? Math.sin(u.t * 8) * 0.2 : 0;
+      if (mood === 'dance' && !u.busy) {
+        rig.position.y = Math.abs(Math.sin(u.t * 8)) * 0.2;
+        rig.rotation.z = Math.sin(u.t * 4) * 0.15;
+      } else if (!u.hop) {
+        rig.position.y *= 0.85;
+        rig.rotation.z *= 0.85;
+      }
+    }
+  }
+
+  // ---------------- per-frame ----------------
+  update(dt) {
+    const t = performance.now() / 1000;
+    if (this.drag) {
+      const o = this.drag.obj;
+      o.position.lerp(this.drag.target, 1 - Math.exp(-dt * 28));
+      o.rotation.z = THREE.MathUtils.clamp((this.drag.target.x - o.position.x) * 0.4, -0.25, 0.25);
+    }
+    this.particles.update(dt);
+    this.updateCats(dt);
+    for (const r of this.ripples) { r.position.x += dt * 0.6; if (r.position.x > 11) r.position.x = -11; }
+    // letter badges bob
+    for (const o of [...this.plates.values(), ...this.tray]) {
+      if (!o) continue;
+      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.6 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
+    }
+    if (this.feverOn) {
+      this.confettiT -= dt;
+      if (this.confettiT <= 0) {
+        this.confettiT = 0.12;
+        this.particles.spawn(new THREE.Vector3((Math.random() - 0.5) * 6, 6, (Math.random() - 0.5) * 6), { kind: 'confetti', count: 4, speed: 0.8, up: 0, gravity: 1.2, life: 3.2, colors: [0xff3d8b, 0x2de2e6, 0xffe066, 0x9b5de5, 0x06d6a0] });
+      }
+    }
+    // camera shake
+    const cam = this.camera;
+    cam.position.copy(this.camBase);
+    if (this.shake > 0.001) {
+      cam.position.x += (Math.random() - 0.5) * this.shake;
+      cam.position.y += (Math.random() - 0.5) * this.shake;
+      this.shake *= Math.exp(-dt * 9);
+    }
+    cam.lookAt(this.camTarget);
+  }
+
+  render() { this.renderer.render(this.scene, this.camera); }
+}

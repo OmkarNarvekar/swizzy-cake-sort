@@ -12,7 +12,8 @@ export function defaultSave() {
     book: {},        // flavourId -> times baked, plus special stamps
     muted: false,
     slot: { used: 0, windowStart: 0 },
-    stats: { runs: 0, cakes: 0, swizzys: 0 },
+    stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
+    history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }
   };
 }
 
