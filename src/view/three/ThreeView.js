@@ -15,6 +15,25 @@ const TRAY_Z = BD / 2 + 1.2;
 const STREAM_Z = -BD / 2 - 1.55;
 const GROUND_Y = -0.26;
 const key = ([c, r]) => c + ',' + r;
+
+// Scene themes (picked in Settings). pattern: optional tiled ground texture.
+export const THEMES = {
+  sunset:  { name: 'Sunset', bg: 0xff9e7a, ground: 0xffb38a, water: 0x7fe0ff, css: 'linear-gradient(180deg,#ff8a7a,#ffc48a)' },
+  picnic:  { name: 'Picnic', bg: 0x8fd6ff, ground: 0xffffff, water: 0x5fc8f5, pattern: 'gingham', css: '#8fd6ff' },
+  twilight:{ name: 'Twilight', bg: 0x3a2a63, ground: 0x4a3580, water: 0x7a9bff, css: 'linear-gradient(180deg,#2c2152,#4a3580)' },
+  sky:     { name: 'Sky', bg: 0x7cc8ff, ground: 0x9fd8ff, water: 0xe8f8ff, css: '#7cc8ff' },
+  teal:    { name: 'Teal', bg: 0x24505a, ground: 0x2b5d66, water: 0x6fd3e6, css: '#24505a' },
+};
+function ginghamTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff6f0'; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = 'rgba(255,90,110,.55)'; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24);
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
 export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * S);
 const trayPos = (i) => new THREE.Vector3((i - 1) * 1.62, 0, TRAY_Z);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -74,7 +93,7 @@ export class ThreeView {
   // ---------------- scenery ----------------
   buildScenery() {
     const s = this.scene;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.mat(0x2b5d66, { roughness: 1 }));
+    const ground = (this.ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2b5d66, roughness: 1 })));
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
     s.add(ground);
 
@@ -93,7 +112,7 @@ export class ThreeView {
     this.boardGroup.add(shelf);
 
     // stream for swan boats
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), M.mat(0x6fd3e6, { roughness: 0.25, metalness: 0.05 }));
+    const water = (this.water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), new THREE.MeshStandardMaterial({ color: 0x6fd3e6, roughness: 0.25 })));
     water.rotation.x = -Math.PI / 2; water.position.set(0, GROUND_Y + 0.01, STREAM_Z);
     s.add(water);
     this.ripples = [];
@@ -129,6 +148,18 @@ export class ThreeView {
     const b2 = M.makeBowl('PIXIE', 0xff8c5a); b2.position.set(2.55, GROUND_Y, catZ + 0.25); this.boardGroup.add(b2);
     this.buildShowcase();
     this.cats = [this.oreo, this.pixie];
+  }
+
+  setTheme(id) {
+    const th = THEMES[id] || THEMES.sunset;
+    this.scene.background.setHex(th.bg);
+    this.scene.fog.color.setHex(th.bg);
+    const gm = this.ground.material;
+    gm.color.setHex(th.ground);
+    gm.map = th.pattern === 'gingham' ? (this.gingham ||= ginghamTexture()) : null;
+    gm.needsUpdate = true;
+    this.water.material.color.setHex(th.water);
+    document.body.style.background = th.css;
   }
 
   // ---------------- menu showcase ----------------
