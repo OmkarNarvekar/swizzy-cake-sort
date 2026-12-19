@@ -186,3 +186,9 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 .segs.wrap { flex-wrap: wrap; } .segs.wrap .seg { flex: 1 1 28%; }
 .seg.swatch { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); box-shadow: 0 3px 0 rgba(0,0,0,.18); }
 .seg.swatch.on { outline: 3px solid var(--navy); outline-offset: 2px; background-blend-mode: normal; }
+.shop-tiles { display: flex; gap: 10px; }
+.shop-tile { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; background: #fff; border-radius: 18px; padding: 14px 6px 10px; }
+.shop-tile .ic { position: relative; font-size: 40px; line-height: 1; }
+.shop-tile .ic .n { position: absolute; top: -8px; right: -14px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--pink); color: #fff; font: 900 12px/22px var(--font); padding: 0 5px; }
+.shop-tile .btn { padding: 8px 10px; font-size: 15px; display: inline-flex; align-items: center; gap: 2px; }
+.shop-tile .btn .coin-ico { width: 16px; height: 16px; }

@@ -56,24 +56,23 @@ export function cakeBookPanel(root, save) {
 }
 
 export function shopPanel(root, save, { onBuy }) {
-  const items = [
-    { id: 'hammer', ico: '🔨', name: 'Hammer', desc: 'Smash one plate' },
-    { id: 'shuffle', ico: '🔀', name: 'Shuffle', desc: 'New tray plates' },
-    { id: 'swap', ico: '🔁', name: 'Swap', desc: 'Swap two plates' },
-  ];
+  const items = [{ id: 'hammer', ico: '🔨' }, { id: 'shuffle', ico: '🔀' }, { id: 'swap', ico: '🔁' }];
   const coins = h('span', {}, save.coins);
-  const rows = items.map((it) => {
-    const own = h('div', { class: 'own' }, `own ${save.boosters[it.id]} · ${it.desc}`);
-    const b = h('button', { class: 'btn small', onclick: () => { if (onBuy(it.id)) { sfx.play('coin'); refresh(); } else sfx.play('clear'); } }, coinIco(), ' ' + CONFIG.prices[it.id]);
-    return { it, own, b, el: h('div', { class: 'shop-row' }, h('div', { style: 'display:flex;align-items:center;text-align:left' }, h('span', { class: 'ic' }, it.ico), h('div', {}, it.name, own)), b) };
+  const tiles = items.map((it) => {
+    const own = h('span', { class: 'n' }, '0');
+    const buy = h('button', { class: 'btn small', onclick: () => { if (onBuy(it.id)) { sfx.play('coin'); refresh(); } else sfx.play('clear'); } }, coinIco(), ' ' + CONFIG.prices[it.id]);
+    return { it, own, buy, el: h('div', { class: 'shop-tile' }, h('div', { class: 'ic' }, it.ico, own), buy) };
   });
   function refresh() {
     coins.textContent = save.coins;
-    rows.forEach((r) => { r.own.textContent = `own ${save.boosters[r.it.id]} · ${r.it.desc}`; r.b.disabled = save.coins < CONFIG.prices[r.it.id]; });
+    tiles.forEach((t) => { t.own.textContent = save.boosters[t.it.id]; t.buy.disabled = save.coins < CONFIG.prices[t.it.id]; });
   }
   let close;
-  const panel = h('div', { class: 'panel' }, h('h2', {}, '🛒 Booster Shop'), h('div', { class: 'note' }, h('span', { class: 'coins' }, coinIco(), coins)),
-    ...rows.map((r) => r.el), h('div', { class: 'btns', style: 'margin-top:10px' }, btn('light', 'Close', () => close())));
+  const panel = h('div', { class: 'panel' },
+    h('h2', {}, '🛒 Shop'),
+    h('div', { class: 'note' }, h('span', { class: 'coins' }, coinIco(), coins)),
+    h('div', { class: 'shop-tiles' }, ...tiles.map((t) => t.el)),
+    h('div', { class: 'btns', style: 'margin-top:14px' }, btn('light', 'Close', () => close())));
   refresh();
   close = modal(root, panel, () => {});
   return close;
