@@ -206,7 +206,9 @@ attachInput(stage, {
     if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
     if (view.poke(x, y)) return;
     const cell = view.pickCell(x, y);
-    if (cell && view.tileKind(cell) === 'nap' && !busy) { const beats = run.tapTile(...cell); if (beats) play(beats); }
+    const tw = cell && view.twistAt(cell);
+    if (tw) { hud.tip(tw); sfx.play('tick'); }
+    if (tw === 'nap' && !busy) { const beats = run.tapTile(...cell); if (beats) play(beats); }
   },
   move(x, y) {
     view.setPointer(x, y);

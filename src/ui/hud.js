@@ -5,7 +5,7 @@ import { FLAVOUR, STAMPS } from '../content/flavours.js';
 import { tween, ease } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
 
-const TWIST_INTRO = {
+export const TWIST_INTRO = {
   gift: '🎁 Gift box! It unwraps when you bake a cake next to it',
   double: '🎂 Double-decker plate: a second layer appears after the first cake',
   cherry: '🍒 Cherry pop! Drop it to tidy every plate around it',
@@ -107,6 +107,8 @@ export function createHud(root, { onBooster, onHome, getView }) {
     },
     disarm() { Object.values(btns).forEach((b) => b.el.classList.remove('armed')); banner?.remove(); banner = null; },
     toast: (t) => toast(wrap, t),
+    /** Tapped a blocker or special plate: what it is and how to clear it. */
+    tip(kind) { if (TWIST_INTRO[kind]) toast(wrap, TWIST_INTRO[kind]); },
     insets() { return { top: top.getBoundingClientRect().bottom + 6, bottom: window.innerHeight - bar.getBoundingClientRect().top + 4 }; },
 
     tick(dt) {
