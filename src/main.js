@@ -98,7 +98,7 @@ function show(name) {
   dress.show(name === 'dress');
   hud.show(name === 'game');
   stage.style.visibility = name === 'slot' || name === 'settings' ? 'hidden' : 'visible';
-  if (name === 'menu') { birthdayGift(); view.setMode('menu'); view.setInsets(window.innerHeight * 0.22, window.innerHeight * 0.4); }
+  if (name === 'menu') { birthdayGift(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
   if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
