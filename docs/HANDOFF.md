@@ -1,0 +1,217 @@
+# Swizzy Cake Sort: handoff notes
+
+A cosy cake-sorting puzzle made as a gift for Swizzy. It's plain HTML and ES modules with no build step, rendered with Three.js 0.170 (vendored in `vendor/`), and runs in Safari on iPhone and iPad. It's hosted on GitHub Pages from `main` and installs as a PWA.
+
+The people it's built around:
+- Oreo is the tuxedo cat. He is the friendly one, a boy.
+- Pixie is ginger and white with a small dark patch. She is the energetic one, a girl.
+- Swizzy loves ice cream, cats and lilies, orchids, tulips, sunflowers, gardenias and hydrangeas. Her birthday is 29 May.
+- Omi loves swans, always in pairs.
+
+---
+
+## 1. Run it, test it, ship it
+
+| What | How |
+|---|---|
+| Play locally | `python3 -m http.server 8765` in the repo root, then open `http://localhost:8765/` |
+| Tests | `npm test` (Node's built-in runner, `tests/*.test.mjs`, no dependencies) |
+| Offline single file | `npm i -D esbuild` once, then `npm run build:offline` → `swizzy-offline.html` (everything inlined; open it from Files or a laptop) |
+| Release | Merge to `main`. Pages redeploys in about a minute. **Bump `VERSION` in `sw.js`** every release, or phones keep the old cache. **Add any new file to `FILES` in `sw.js`**, or it won't work offline. |
+| Debug handle | `window.__swizzy = { view, save, run, busy }` in the browser console |
+
+---
+
+## 2. Architecture in one picture
+
+```
+ input/drag.js ─┐
+                ▼
+ main.js  (glue: screens, run flow, beat queue, boosters, diary, pets)
+   │  calls                       │ feeds beats to
+   ▼                              ▼
+ game/run.js  ──returns beats──►  view (ThreeView)  +  ui/hud.js
+   │ uses                         (animate the same beat in parallel)
+   ├ game/board.js     pure grid model
+   ├ game/rules.js     "osmosis" merge resolution
+   ├ game/spawner.js   tray plates + specials
+   ├ game/letters.js   SWIZZY letters
+   ├ game/moods.js     cat hearts
+   └ game/diary.js     daily / weekly goals
+ content/*.js  = data only (tuning, flavours, cosmetics, slot odds)
+ core/*.js     = storage, rng, tweens, synthesized audio, event bus
+```
+
+**The core rule:** `src/game/*` never touches the DOM or Three.js. Every move returns an ordered list of **beats**, plain objects like `{ type: 'complete', at: [c, r], f: 'oreo', points, coins }`. `main.js` runs each beat through `view.beat(b)` and `hud.beat(b)` together (`await Promise.all`) in a queue. That is why the player can keep dragging while a cascade is still animating: the rules have already been resolved.
+
+- A view handles beat `X` with a method named `on_X` (`ThreeView.beat` dispatches by name). A beat with no handler is simply skipped. To add a beat type, push it in `run.js`, then add `on_<type>` in the view and/or a `case` in `hud.beat`.
+- `src/view/View.js` documents the renderer contract. `createView(style)` picks the style. Both `'cel3d'` and `'comic'` use `ThreeView`: the comic look comes from toon materials plus a post pass in `view/three/comic.js`. A truly flat 2D renderer would implement the same contract.
+
+---
+
+## 3. Game mechanics
+
+### Board and plates (`game/board.js`)
+- The board is a 4×5 grid (`CONFIG.board`). Each cell holds a **plate** with up to 6 slices (`CONFIG.plateSize`).
+- A slice is `{ id, f, tag?, li? }`. `f` is the flavour id. `tag` is one of:
+  - `'letter'`, with `li` = the index into "SWIZZY"
+  - `'gold'`
+  - `'wild'` (a sundae slice, `f` stays null until it is adopted)
+- Plates can carry `special`: `'gift' | 'double' | 'cherry'`. A gift plate also has `boxed: true` while wrapped.
+- **Tiles** are blockers that sit on a cell instead of a plate: `{ kind: 'nap'|'frost'|'lock', hp, who? }`. `board.free(c, r)` means no plate and no tile.
+
+### Merging, the "osmosis" (`game/rules.js`)
+`resolve(board, startCells, size)` is a BFS from the cells that just changed. For each flavour on a plate, it gathers the neighbouring plates that hold that flavour, ranks them by count, then purity, then position, and flows slices toward the best target that has room.
+- **Anti ping-pong rule:** slices only move toward a pile at least as big as the one they leave. Without this, two equal piles traded slices forever (this was a real bug, and `tests/rules.test.mjs` covers it).
+- A plate that reaches 6 of one flavour emits `complete`, and the plate leaves the board. Emptied plates emit `clear`.
+- Boxed gift plates are hidden from the resolver until they unwrap.
+- A safety cap of `MAX_STEPS = 200` stops runaway chains.
+
+### A run (`game/run.js`)
+`createRun({ save, seed, mode, onSave })` returns an API with:
+- `start`
+- `tryPlace(trayIndex, c, r)`
+- `tapTile`
+- `useBooster(kind, args)`
+- `buyBooster`
+- `revive`
+- `finish`
+- `state`, `board`, `tray`
+
+Every call returns beats, or `null` if the move is illegal.
+
+- **Scoring** (`score()`): each `complete` scores `cakeScore × combo × mult` (×2 during fever). Coins come from `CONFIG.coins`, plus the combo step. A combo is consecutive completes within one move.
+- **Flavour rotation:** Oreo's and Pixie's cakes are always in the mix. The others rotate through a sliding window: a new flavour every `flavourEvery` cakes, up to `maxActive`. Seasonal cakes take over the oldest slots, so the mix never gets harder.
+- **SWIZZY letters:**
+  - A letter slice lights its letter on the sign when its cake completes.
+  - Spelling the whole word starts **SWIZZY FEVER**: double points for 6 placements and a permanent +1 multiplier for the run.
+  - Every letter cake also opens a locked cell, if there is one.
+- **Game over:** the board is full and a tray plate can't go anywhere. The order is:
+  1. a free **rescue** (once per run, a cat swipes 2 plates away),
+  2. then a paid **revive** (150 coins, clears 3 plates),
+  3. then the game-over panel.
+
+### Twists and blockers (all in `run.js`, tuned in `CONFIG.twists`)
+Each twist starts only after a number of cakes, so early play is plain sorting. The first time a twist appears ever, the HUD explains it (`seen` in the save). Tapping any blocker shows its tip (`hud.tip`).
+
+| Twist | From cake | How it works | How it clears |
+|---|---|---|---|
+| 🎁 Gift box | 10 | Plate arrives boxed; it doesn't merge | Bake a cake next to it → unwraps into flavours its neighbours want |
+| 😴 Sleepy kitten | 12 | Tile on a free cell | Tap 3×, or bake a cake next to it |
+| 🦢 Rush order | 14 | Swans deliver a 3-slice plate of the commonest flavour, with a 3-move timer | Complete it in time → +60 coins, +300 points |
+| 🍒 Cherry pop | 15 | Special plate; placing it tidies a 3×3 area | Neighbours shed off-flavour slices, tiles are removed, gifts unwrap |
+| 🔒 Locked cells | 15 | Two free corners get locked | Each lettered cake brings a key |
+| 🎂 Double-decker | 16 | After its first cake, a second layer appears | Clear it twice |
+| ❄️ Frost | 20 | Tile with 2 hp | 2 cakes next to it → thaws, and the next tray gets a sundae (wild) slice |
+
+The hammer, Cat Avalanche and revive also clear tiles. Swap refuses tile cells.
+
+### Spawning (`game/spawner.js`)
+- Picks 1–5 slices and 1–3 flavours per plate, using weights that ramp from `early` to `late` over 40 cakes.
+- Adds at most one special tag per plate: wild 3%, gold 2%, or a letter (16%, max 2 alive at once, only letters not yet lit).
+- `fresh(flavours, n)` makes exact plates for second layers, rush orders and rare visitors.
+
+### Rare and seasonal cakes (`content/flavours.js`)
+- **Rare cakes** (`rare: true`: Rainbow Dream, Galaxy Swirl, Swan Lake Meringue): after 8 cakes, each tray refill has a 4% chance to drop a 4-slice rare plate. The next two refills then each sneak in one more slice of it. Baking it gives +250 coins, +1000 points and confetti.
+- **Seasonal cakes:** `seasonOf(date)` returns `'birthday'` on 29 May and `'christmas'` all December.
+  - Christmas brings Gingerbread and Candy Cane.
+  - The birthday brings Swizzy's Birthday Cake (+150 coins each), a menu banner and a once-a-year 5,000-coin gift (`save.bdayGift`).
+
+### Boosters
+| Booster | Price | Effect |
+|---|---|---|
+| hammer | 120 | Smash one plate or tile |
+| shuffle | 80 | New tray |
+| swap | 100 | Swap two plates |
+| swan (Swan Lift) | 250 | Tap a plate: swans carry its flavour off every plate |
+| avalanche (Cat Avalanche) | 900 | Cats stampede and eat the whole board |
+
+Buying works mid-run straight from the booster bar.
+
+---
+
+## 4. Meta systems
+
+### Save (`core/storage.js`)
+- Saved in `localStorage` under `swizzy.save.v1`.
+- `loadSave()` deep-merges the stored save over `defaultSave()`, so **new fields just need a default**. For a real shape change, bump `VERSION` and add a migration.
+- Fields added lazily by their own modules: `save.cats` (moods), `save.diary`, `save.seenTwists`, `save.bdayGift`.
+
+### Cat moods (`game/moods.js`)
+- Each cat has a heart meter from 0 to 100. It fills from:
+  - baking her cake: +8
+  - a tap anywhere: +2, counting at most 12 taps per day
+  - a 🐟 treat in the dressing room: 120 coins, +25
+- At the start of a run, a full heart pays out and resets (`claimHappy`):
+  - Oreo: +1 Shuffle and +1 Hammer.
+  - Pixie: double coins for the first 10 cakes (`state.coinBoost`).
+- `view.lastPet` tells `main.js` which cat a tap hit.
+
+### Cake Diary (`game/diary.js`, `ui/diary.js`)
+- Each day gets 3 goals and each week gets 1, seeded by date, so they stay the same all day and the three daily goals always use different stats.
+- Progress comes from beats (`trackBeats`, called at the top of `play()` in `main.js`), plus `track(save, 'runs' | 'score' | 'pets' | 'boost')`.
+- Finishing all three daily goals gives +300 coins and a Cat Avalanche.
+- The weekly goal gives 2,000 coins and an outfit piece she doesn't own yet.
+- The menu button shows a red dot when something can be claimed.
+
+### Love note
+Every 10th SWIZZY over her lifetime (`save.stats.swizzys % CONFIG.loveEvery`), a `love` beat shows the hearts card **"You're my favourite girl :)"** (`loveNote` in `ui/hud.js`). It also stamps "A Little Note" in the Cake Book.
+
+### Records, Cake Book, slot machine
+- **Records** shows real daily bests from `save.history`: date, best score, runs, cakes, combo and SWIZZYs, with the top day crowned.
+- **Cake Book** shows 3D renders from `view.cakeThumb(f)`, cached as data URLs. Unbaked cakes appear as ghosts. Stamps cover the special moments.
+- **Secret slot machine:** tap the trapdoor in the Settings kitchen floor 3 times (it knocks, then swings open like a cupboard).
+  - 5 spins every 5 minutes.
+  - Payouts are deliberately very generous (Omi's call): the mega jackpot is 50,000 coins plus 200 of every booster.
+  - Logic is in `game/slotlogic.js`, odds in `content/slot.js`.
+
+### Shop and dressing room
+- The **Shop** has two tabs:
+  - **Boosters.**
+  - **World**: scenes, mats (boards) and plate styles. Prices are in `content/cosmetics.js` (`SCENE_PRICES`, `BOARDS`, `PLATES`).
+- **Cat outfits live only in the Dressing room** (Settings → Dressing room):
+  - Choose Pixie, Oreo or Both.
+  - Tabs: Sets, Outfits (full body), Hats, Glasses, Neck, Back.
+  - Tapping a locked item **previews it for free**, and a second tap buys it. Leaving or switching reverts the preview.
+  - **Both** shows the couple outfits at 25% off.
+  - Extra buttons: Surprise me, Do a trick, Undress and 📸 Photo. Photo makes a polaroid via `view.grab()` → `ui/photo.js`, then offers Share/Save.
+  - Drag to spin a cat, tap to play.
+- Ownership keys in `save.cosmetics.owned`:
+  - `'<who>:<itemId>'` for outfits
+  - `'scene:<id>'`, `'board:<id>'`, `'plate:<id>'` for world items
+
+---
+
+## 5. The 3D view (`src/view/three/`)
+
+| File | What lives there |
+|---|---|
+| `ThreeView.js` | Scene, camera framing per mode (`menu`, `game`, `dress`), board, tray drag and drop, every `on_<beat>` animation, themes (`THEMES`), flowers and decor wiring, thumbnails, tap-to-play (`poke`) |
+| `models.js` | Geometry and materials: slices, plates, toppings, cats (rigged: head, ears, paws, tail, mouth), swans, visiting cats, badges. `mat()` switches to toon materials in comic style |
+| `catActs.js` | **The cat behaviour library**: 56 Pixie acts, 56 Oreo acts, 12 duets, plus reusable `moves`. To add an act, append `{ id, run(k) }`. `k` is the toolkit from `makeKit` in ThreeView (anim, rotC, pawTo, say, hearts, confetti…). Quick repeated taps trigger combos; tapping both cats triggers a duet |
+| `wardrobe.js` | `BUILD` has one builder per outfit item id. `dressCat(cat, outfit)` attaches items to the head, face, neck, back and body anchors. `animateOutfit` handles wobbly bits |
+| `twists.js` | Visuals for gift boxes, double-deck badges, cherries, nap kittens, frost, locks, keys and rush ribbons |
+| `flowers.js` | Low-poly lilies, orchids, tulips, sunflowers, gardenias, hydrangeas and grass. `FLORA` uniforms drive a wind-and-push shader (`swayMat`), so cats, swans and your finger bend the plants. Butterflies too |
+| `decor.js` | Per-scene props (meadow, clover, mushrooms, lavender, ice-cream cones, lily pads, yarn, clouds, fireflies) |
+| `particles.js` | Confetti, crumbs and sparkles |
+| `comic.js` | Comic-style post pass (ink edges, light halftone in shadows only) |
+
+**Themes:** each entry in `THEMES` sets the sky, ground, pattern, river colours, decor kind, whether to use potted flowers, and how often swans appear (`swans`). To add a scene, add a `THEMES` entry, plus a `SCENE_PRICES` entry if it's sold in the shop.
+
+**Audio** (`core/audio.js`) is fully synthesized with WebAudio, so there are no audio files. iOS needs `sfx.unlock()` on the first tap: it plays a one-sample silent buffer to wake the audio pipeline, and sets `navigator.audioSession.type = 'playback'` where supported, so sound works even with the iPhone's silent switch on.
+
+---
+
+## 6. Where to tune things
+Every gameplay number is in **`src/content/config.js`**: board size, spawn odds, letter odds, scoring, coin rewards, booster prices, revive and rescue, twist thresholds (`twists.*.from`, `chance`), rare cakes (`rare`) and the love-note interval (`loveEvery`).
+
+Content is data:
+- add a cake: one line in `content/flavours.js`
+- add an outfit: one entry in `content/cosmetics.js` plus a builder in `wardrobe.js`
+- change slot odds: `content/slot.js`
+- add a cat trick: one object in `catActs.js`
+
+## 7. Known gaps and ideas
+- **Not covered by tests:** visual polish and the iPhone audio path (worth a real-device check after big changes), and the love note and rescue animations (the rules are tested; the animations were only checked by eye).
+- **Comic 2D renderer:** the comic style is still 3D underneath. A truly flat renderer would implement the `View.js` contract.
+- **Ideas not built yet:** a levels mode, a sticker album for the photos, more seasonal events (Valentine's, Halloween), and cat outfits that react to the weather.

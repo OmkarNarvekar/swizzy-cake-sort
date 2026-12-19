@@ -32,3 +32,6 @@ src/input/     pointer/drag handling
 - **Shipping an update:** bump `VERSION` in `sw.js` so installed copies refresh.
 
 Design doc: `docs/superpowers/specs/2026-12-19-swizzy-cake-sort-design.md`
+
+## For developers
+See [docs/HANDOFF.md](docs/HANDOFF.md) for how the engine, beats, mechanics and meta systems fit together.
