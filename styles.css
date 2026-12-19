@@ -329,3 +329,28 @@ body.comic .dr-item, body.comic .dr-slot, body.comic .dr-act, body.comic .dr-who
 .dr-item .thumb.half { width: 46px; height: 70px; object-fit: cover; }
 .dress-link { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: #ffe1ec; color: #c2185b; font: 900 14px var(--font); box-shadow: 0 3px 0 #f5b5cb; }
 body.comic .dress-link { border: 3px solid var(--cink); box-shadow: 3px 3px 0 var(--cink); }
+/* scene button + picker (settings) */
+.scene-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px; border-radius: 16px; background: #fff; color: var(--navy); font: 900 15px var(--font); box-shadow: 0 3px 0 #e6cfb3; }
+.scene-sw { width: 54px; height: 36px; border-radius: 10px; box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); flex: none; }
+.scene-nm { flex: 1; text-align: left; }
+.scene-go { font: 900 13px var(--font); color: var(--pink); }
+.scene-picker { position: fixed; inset: 0; z-index: 40; background: rgba(28,22,40,.45); display: flex; align-items: flex-end; justify-content: center; }
+.sp-sheet { width: min(640px, 100vw); max-height: 78vh; display: flex; flex-direction: column; background: var(--cream); border-radius: 24px 24px 0 0; padding: 14px 14px calc(var(--sb, 0px) + 14px); box-shadow: 0 -8px 30px rgba(0,0,0,.25); animation: sheetUp .25s ease-out; }
+@keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } }
+.sp-head { display: flex; align-items: center; justify-content: space-between; }
+.sp-head h3 { margin: 0; font: 900 20px var(--font); color: var(--navy); }
+.sp-note { min-height: 18px; font: 800 13px var(--font); color: var(--pink); text-align: center; }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; overflow-y: auto; padding: 6px 2px 4px; -webkit-overflow-scrolling: touch; }
+.sp-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 8px; border-radius: 16px; background: #fff; color: var(--navy); box-shadow: 0 3px 0 #e6cfb3; }
+.sp-card.on { box-shadow: 0 0 0 3px var(--pink), 0 3px 0 #e6cfb3; }
+.sp-art { width: 100%; height: 58px; border-radius: 12px; display: grid; place-items: center; font: 900 22px var(--font); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); }
+.sp-card.locked .sp-art { filter: saturate(.55); opacity: .75; }
+.sp-nm { font: 900 12px/1.1 var(--font); text-align: center; min-height: 2.2em; display: grid; place-items: center; }
+.sp-card small { font: 900 11px var(--font); color: #7a6650; }
+body.comic .scene-btn, body.comic .sp-card { border: 3px solid var(--cink); box-shadow: 3px 3px 0 var(--cink); }
+/* the big friendly Play button */
+.btn.mega { padding: 26px 18px; font-size: 38px; border-radius: 30px; letter-spacing: 3px; box-shadow: 0 8px 0 #c61f63, 0 14px 30px rgba(255,61,139,.45); animation: megaPulse 1.6s ease-in-out infinite; }
+.btn.mega span { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.mega:active { transform: translateY(5px); box-shadow: 0 3px 0 #c61f63; animation: none; }
+@keyframes megaPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+body.comic .btn.mega { box-shadow: 6px 6px 0 var(--cink) !important; }
