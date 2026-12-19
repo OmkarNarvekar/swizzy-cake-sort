@@ -229,12 +229,20 @@ export function setGap(root, g) {
 }
 
 // ---------- plate ----------
+// Shared plate materials: changing the plate style recolours every plate at once.
+let PM = null;
+export function plateMats() {
+  PM ||= { dish: mat(0xf3e2c4, { gloss: true, side: THREE.DoubleSide, name: 'plate-dish' }), rim: mat(0xd9835a, { gloss: true, name: 'plate-rim' }) };
+  return PM;
+}
+export function setPlateStyle(style) { const m = plateMats(); m.dish.color.setHex(style.dish); m.rim.color.setHex(style.rim); }
+
 export function makePlate(plate) {
   const G = geo();
   const group = new THREE.Group();
-  const dish = new THREE.Mesh(G.plate, mat(0xf3e2c4, { gloss: true, side: THREE.DoubleSide }));   // warm cream glazed ceramic
+  const dish = new THREE.Mesh(G.plate, plateMats().dish);   // glazed ceramic (colour set by the plate style)
   dish.castShadow = true; dish.receiveShadow = true;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.016, 6, 48), mat(0xd9835a, { gloss: true }));  // painted terracotta band
+  const rim = new THREE.Mesh(G.rim ||= new THREE.TorusGeometry(0.585, 0.016, 6, 48), plateMats().rim);  // painted band
   rim.rotation.x = Math.PI / 2; rim.position.y = 0.117; rim.scale.z = 0.6;
   const holder = new THREE.Group();   // slices live here
   holder.position.y = PLATE_TOP;
@@ -290,8 +298,7 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   };
   const body = part(G.ball, fur, [0.5, 0.55, 0.45], [0, 0.5, 0]);
   part(G.ball, white, [0.3, 0.36, 0.2], [0, 0.52, 0.3]);                 // chest
-  part(G.ball, white, [0.13, 0.1, 0.16], [-0.18, 0.08, 0.36]);            // paws
-  part(G.ball, white, [0.13, 0.1, 0.16], [0.18, 0.08, 0.36]);
+  const paws = [-1, 1].map((sx) => part(G.ball, white, [0.13, 0.1, 0.16], [sx * 0.18, 0.08, 0.36]));   // front paws (animated)
   part(G.ball, fur, [0.2, 0.16, 0.24], [-0.32, 0.12, 0.12]);              // haunches
   part(G.ball, fur, [0.2, 0.16, 0.24], [0.32, 0.12, 0.12]);
   if (patch) part(G.ball, patch, [0.22, 0.2, 0.18], [0.2, 0.72, -0.22]);   // back patch
@@ -314,6 +321,14 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
     part(G.cone, 0xffb3c1, [0.08, 0.18, 0.05], [0, 0.07, 0.06], e, undefined, false);
     return e;
   });
+  // expression bits, hidden until an animation uses them
+  const mouth = part(G.ball, 0x5a2030, [0.07, 0.055, 0.03], [0, -0.21, 0.36], head, undefined, false); mouth.visible = false;
+  const tongue = part(G.ball, 0xff7a9a, [0.045, 0.05, 0.025], [0, -0.25, 0.37], head, undefined, false); tongue.visible = false;
+  const blush = [-1, 1].map((sx) => { const b = part(G.ball, 0xff8fb1, [0.085, 0.05, 0.02], [sx * 0.24, -0.08, 0.33], head, undefined, false); b.visible = false; return b; });
+  const slot = { head: new THREE.Group(), face: new THREE.Group(), neck: new THREE.Group() };   // wardrobe anchors
+  slot.head.position.set(0, 0.36, 0); head.add(slot.head);
+  slot.face.position.set(0, 0.05, 0.36); head.add(slot.face);
+  slot.neck.position.set(0, 0.86, 0.12); rig.add(slot.neck);
   // whiskers
   [-1, 1].forEach((sx) => [0, 1].forEach((k) => {
     const w = part(G.cyl, 0xffffff, [0.006, 0.22, 0.006], [sx * 0.24, -0.12 - k * 0.04, 0.33], head, undefined, false);
@@ -329,7 +344,8 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   if (tailTip) part(G.ball, tailTip, [0.08, 0.1, 0.08], [0.4, 0.76, -0.1], tailPivot);
 
   if (STYLE !== 'comic') addOutlines(rig);
-  cat.userData = { rig, head, eyes, ears, tailPivot, body, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10 };
+  cat.userData = { rig, head, eyes, ears, tailPivot, body, paws, mouth, tongue, blush, slot, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10,
+    rest: { head: head.position.clone(), paws: paws.map((p) => p.position.clone()), ears: ears.map((e) => e.rotation.z) } };
   return cat;
 }
 

@@ -176,6 +176,31 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         tray = tray.map((p) => (p ? spawner.plate(ctx) : null));
         tray.forEach((p) => p && sortSlices(p));
         beats = [{ type: 'tray', plates: tray.map(clone), reroll: true }];
+      } else if (kind === 'swan') {
+        // Swan Lift: swans carry off every slice of the tapped plate's main flavour, board-wide
+        const p = board.get(...args.at); if (!p || !p.slices.length) return null;
+        const counts = {};
+        p.slices.forEach((s) => { if (s.f) counts[s.f] = (counts[s.f] || 0) + 1; });
+        const f = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+        if (!f) return null;
+        const lifted = [], emptied = [];
+        board.forEach((q, c, r) => {
+          if (!q) return;
+          const gone = q.slices.filter((s) => s.f === f);
+          if (!gone.length) return;
+          q.slices = q.slices.filter((s) => s.f !== f);
+          lifted.push({ at: [c, r], plateId: q.id, sliceIds: gone.map((s) => s.id), order: q.slices.map((s) => s.id) });
+          if (!q.slices.length) { board.set(c, r, null); emptied.push({ at: [c, r], plateId: q.id }); }
+        });
+        st.combo = 0;
+        beats = [{ type: 'lift', f, lifted, emptied }];
+      } else if (kind === 'avalanche') {
+        // Cat Avalanche: a stampede of cats gobbles every plate on the board
+        const plates = [];
+        board.forEach((q, c, r) => { if (q) { plates.push({ at: [c, r], plateId: q.id }); board.set(c, r, null); } });
+        if (!plates.length) return null;
+        st.combo = 0;
+        beats = [{ type: 'avalanche', plates }];
       } else if (kind === 'swap') {
         const pa = board.get(...args.a), pb = board.get(...args.b);
         if (!pa && !pb) return null;

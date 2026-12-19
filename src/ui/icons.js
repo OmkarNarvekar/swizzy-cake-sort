@@ -19,6 +19,15 @@ const SVG = {
     <ellipse cx="35" cy="17" rx="10" ry="5.5" fill="#f3e2c4"/><ellipse cx="35" cy="16" rx="5" ry="2.4" fill="#8fe3c0"/>
     <path d="M9 21 C10 11 19 8 25 10" fill="none" stroke="#3fa9e0" stroke-width="3.4"/><path d="M22 6 l4 4 -5 3" fill="none" stroke="#3fa9e0" stroke-width="3.4"/>
     <path d="M39 27 C38 37 29 40 23 38" fill="none" stroke="#ff5c8a" stroke-width="3.4"/><path d="M26 42 l-4 -4 5 -3" fill="none" stroke="#ff5c8a" stroke-width="3.4"/></g></svg>`,
+  swan: `<svg viewBox="0 0 48 48"><g stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 38 Q24 44 44 38" fill="none" stroke="#3fa9e0" stroke-width="3.4"/>
+    <path d="M8 30 Q11 39 24 38 Q37 37 38 27 Q31 31 26 28 Q30 21 28 14 Q26 7 19 8 Q13 10 16 16 L21 14 Q24 17 21 24 Q13 23 8 30 Z" fill="#fff"/>
+    <path d="M16 16 L11 18 L16 13" fill="#ff9a3c"/><circle cx="19.5" cy="11.5" r="1.2" fill="${INK}" stroke="none"/>
+    <ellipse cx="38" cy="13" rx="6" ry="3.4" fill="#ffe0a8"/><path d="M32 12 h12" stroke="#ff8fb1" stroke-width="2.6"/></g></svg>`,
+  avalanche: `<svg viewBox="0 0 48 48"><g stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(-6 10) scale(.62)"><path d="M10 20 L13 6 L21 15 Q24 14 27 15 L35 6 L38 20 Q41 36 24 37 Q7 36 10 20 Z" fill="#232228"/><circle cx="19" cy="24" r="2.4" fill="#fff" stroke="none"/><circle cx="29" cy="24" r="2.4" fill="#fff" stroke="none"/></g>
+    <g transform="translate(22 10) scale(.62)"><path d="M10 20 L13 6 L21 15 Q24 14 27 15 L35 6 L38 20 Q41 36 24 37 Q7 36 10 20 Z" fill="#e8893a"/><circle cx="19" cy="24" r="2.4" fill="${INK}" stroke="none"/><circle cx="29" cy="24" r="2.4" fill="${INK}" stroke="none"/></g>
+    <g transform="translate(7 -1) scale(.7)"><path d="M10 20 L13 6 L21 15 Q24 14 27 15 L35 6 L38 20 Q41 36 24 37 Q7 36 10 20 Z" fill="#fff6e8"/><circle cx="19" cy="23" r="2.4" fill="${INK}" stroke="none"/><circle cx="29" cy="23" r="2.4" fill="${INK}" stroke="none"/><path d="M21 29 Q24 32 27 29" fill="none"/></g></g></svg>`,
 };
 // UI icons in the same chunky, ink-outlined style.
 const S = (inner) => `<svg viewBox="0 0 48 48"><g stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;

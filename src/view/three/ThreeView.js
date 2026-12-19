@@ -6,6 +6,8 @@ import { CONFIG } from '../../content/config.js';
 import { FLAVOUR } from '../../content/flavours.js';
 import * as M from './models.js';
 import { createComicPass } from './comic.js';
+import { CAT_ACTS } from './catActs.js';
+import { dressCat, animateOutfit } from './wardrobe.js';
 import { createParticles } from './particles.js';
 
 const { cols, rows } = CONFIG.board;
@@ -25,7 +27,35 @@ export const THEMES = {
   twilight:{ name: 'Twilight', bg: 0x3a2a63, ground: 0x4a3580, water: 0x5a72d6, css: 'linear-gradient(180deg,#2c2152,#4a3580)' },
   sky:     { name: 'Sky', bg: 0x7cc8ff, ground: 0x9fd8ff, water: 0x4f9fe0, css: '#7cc8ff' },
   teal:    { name: 'Teal', bg: 0x24505a, ground: 0x2b5d66, water: 0x3fa6bf, css: '#24505a' },
+  // shop scenes
+  candy:   { name: 'Candy', bg: 0xffc6e0, ground: 0xfff0f6, water: 0x6fd0ff, pattern: 'dots', ink: '#ff8fb1', css: 'linear-gradient(180deg,#ffb3d4,#ffe0ee)', premium: true },
+  lagoon:  { name: 'Lagoon', bg: 0x5fd6e8, ground: 0xfff0c4, water: 0x1fa8d6, pattern: 'dots', ink: '#f2dca0', css: 'linear-gradient(180deg,#4fd0e6,#bff3f7)', premium: true },
+  sakura:  { name: 'Sakura', bg: 0xffd6e5, ground: 0xfff6f9, water: 0x7cc8ff, pattern: 'petals', ink: '#ffb3c8', css: 'linear-gradient(180deg,#ffc2d8,#fff0f5)', premium: true },
+  autumn:  { name: 'Autumn', bg: 0xffb46b, ground: 0xf3c27e, water: 0x3f9fc7, pattern: 'petals', ink: '#e0763a', css: 'linear-gradient(180deg,#ff9e5a,#ffd39a)', premium: true },
+  snow:    { name: 'Snow Day', bg: 0xcfe9ff, ground: 0xffffff, water: 0x7cc0f0, pattern: 'dots', ink: '#cfe3f7', css: 'linear-gradient(180deg,#b9dcff,#f2f9ff)', premium: true },
+  golden:  { name: 'Golden Hour', bg: 0xffc46b, ground: 0xffe2a3, water: 0x4fb8e0, css: 'linear-gradient(180deg,#ffb04f,#ffe6a8)', premium: true },
+  starry:  { name: 'Starry Night', bg: 0x1b1f4a, ground: 0x2a3170, water: 0x4a6cff, pattern: 'stars', ink: '#ffe9a0', css: 'linear-gradient(180deg,#141838,#2a3170)', premium: true },
+  arcade:  { name: 'Arcade', bg: 0x1a0f2e, ground: 0x2b1650, water: 0xff3d8b, pattern: 'grid', ink: '#2de2e6', css: 'linear-gradient(180deg,#12081f,#2b1650)', premium: true },
 };
+const patCache = new Map();
+/** Simple repeating ground patterns for shop scenes. */
+function patternTexture(kind, ink = '#ffffff') {
+  const key = kind + ink;
+  if (patCache.has(key)) return patCache.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = ink; x.strokeStyle = ink;
+  if (kind === 'dots') { [[16, 16], [48, 48]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 7, 0, Math.PI * 2); x.fill(); }); }
+  else if (kind === 'petals') { [[16, 18, 0.6], [46, 44, -0.5]].forEach(([a, b, r]) => { x.save(); x.translate(a, b); x.rotate(r); x.beginPath(); x.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); x.fill(); x.restore(); }); }
+  else if (kind === 'stars') { x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 64); x.fillStyle = ink; [[12, 14, 3], [44, 30, 2], [26, 50, 2.5], [56, 56, 1.5]].forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r, 0, Math.PI * 2); x.fill(); }); }
+  else if (kind === 'grid') { x.lineWidth = 3; x.strokeRect(0, 0, 64, 64); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24);
+  patCache.set(key, t);
+  return t;
+}
+
 function ginghamTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d');
@@ -39,6 +69,15 @@ function ginghamTexture() {
 export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * SZ);
 const trayPos = (i) => new THREE.Vector3((i - 1) * 1.62, 0, TRAY_Z);
 const lerp = (a, b, t) => a + (b - a) * t;
+const TAU2 = Math.PI * 2;
+/** Random act that wasn't played in the last few goes. */
+function pickAct(list, u, key) {
+  const recent = (u[key + 's'] ||= []);
+  const fresh = list.filter((a) => !recent.includes(a.id));
+  const a = (fresh.length ? fresh : list)[Math.floor(Math.random() * (fresh.length || list.length))];
+  recent.push(a.id); if (recent.length > Math.min(8, list.length - 1)) recent.shift();
+  return a;
+}
 const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
 
 export class ThreeView {
@@ -162,13 +201,17 @@ export class ThreeView {
     this.cats = [this.oreo, this.pixie];
   }
 
+  /** Put an outfit on Oreo or Pixie: { head, face, neck } item ids. */
+  setOutfit(who, outfit) { const c = who === 'oreo' ? this.oreo : this.pixie; if (c) dressCat(c, outfit); }
+  setPlateStyle(style) { M.setPlateStyle(style); }
+
   setTheme(id) {
     const th = THEMES[id] || THEMES.sunset;
     this.scene.background.setHex(th.bg);
     this.scene.fog.color.setHex(th.bg);
     const gm = this.ground.material;
     gm.color.setHex(th.ground);
-    gm.map = th.pattern === 'gingham' ? (this.gingham ||= ginghamTexture()) : null;
+    gm.map = th.pattern === 'gingham' ? (this.gingham ||= ginghamTexture()) : th.pattern ? patternTexture(th.pattern, th.ink) : null;
     gm.needsUpdate = true;
     this.water.material.color.setHex(th.water);
     const bank = new THREE.Color(th.water).multiplyScalar(0.62);
@@ -241,66 +284,150 @@ export class ThreeView {
     }
   }
 
-  /** Tap a cat: she picks one of many little reactions, in her own voice. Tap fast for zoomies. */
+  // ---------------- cat behaviours ----------------
+  /** Toolkit handed to every act in catActs.js. */
+  catKit(cat) {
+    const v = this, u = cat.userData, rig = u.rig, head = u.head, tail = u.tailPivot;
+    const p = cat === this.oreo ? 0.85 : cat === this.pixie ? 1.18 : 1;
+    const props = [];
+    const C0 = new THREE.Vector3(0, 0.6, 0), tmp = new THREE.Vector3();
+    const k = {
+      cat, u, rig, head, tail, p, props, view: v,
+      side: Math.sign(u.home?.x || cat.position.x) || 1,
+      home: u.home || cat.position.clone(),
+      say: (name, o = {}) => sfx.play(name, { p, ...o }),
+      anim: (dur, fn, e = ease.inOutSine) => tween({ dur, ease: e, onUpdate: fn }),
+      wait: (sec) => wait(sec),
+      rotC(rx, ry, rz, lift = 0, dx = 0, dz = 0) {
+        rig.rotation.set(rx, ry, rz);
+        tmp.copy(C0).applyEuler(rig.rotation);
+        rig.position.set(C0.x - tmp.x + dx, C0.y - tmp.y + lift, C0.z - tmp.z + dz);
+      },
+      squash: (amt = 0.2) => v.squash(rig, amt, 0.4),
+      pawTo(i, x, y, z) { const r = u.rest.paws[i]; u.paws[i].position.set(r.x + x, r.y + y, r.z + z); },
+      eyes: (s) => u.eyes.forEach((e) => { e.scale.y = s; }),
+      eyeL: (s) => { u.eyes[0].scale.y = s; },
+      bigEyes: (s) => u.eyes.forEach((e) => { e.scale.set(s, s, s); }),
+      ears: (a) => u.ears.forEach((e) => { e.rotation.x = a; }),
+      mouth: (on) => { u.mouth.visible = !!on; u.mouth.scale.y = 0.055; },
+      mouthAmt: (a) => { u.mouth.visible = a > 0.05; u.mouth.scale.y = 0.02 + a * 0.06; },
+      blep: (on) => { u.tongue.visible = !!on; },
+      blush: (on) => u.blush.forEach((b) => { b.visible = !!on; }),
+      blushOn: (on) => u.blush.forEach((b) => { b.visible = !!on; }),
+      local: (x, y, z) => cat.localToWorld(new THREE.Vector3(x, y, z)),
+      prop(emoji, size = 0.4) { const sp = M.badge(emoji, { emoji: true }, size); v.scene.add(sp); props.push(sp); return sp; },
+      drop(sp) { if (!sp) return; sp.parent?.remove(sp); sp.material.dispose(); const i = props.indexOf(sp); if (i >= 0) props.splice(i, 1); },
+      attach(sp, pos) { rig.add(sp); sp.position.set(...pos); },
+      fly(sp, a, b, dur = 0.6, arc = 0) {
+        return tween({ dur, ease: ease.inOutSine, onUpdate: (t) => { const A = k.local(...a), B = k.local(...b); sp.position.lerpVectors(A, B, t); sp.position.y += Math.sin(Math.PI * t) * arc; } });
+      },
+      flyWorld(sp, A, B, dur = 0.6, arc = 0) { return tween({ dur, ease: ease.inOutSine, onUpdate: (t) => { sp.position.lerpVectors(A, B, t); sp.position.y += Math.sin(Math.PI * t) * arc; } }); },
+      top: () => k.local(0, 1.75, 0.1),
+      float: (emoji, n = 1, size = 0.4) => v.floatEmoji(emoji, k.top(), n, size),
+      hearts: (n = 2) => v.floatEmoji('💗', k.top(), n, 0.42),
+      notes: (n = 2) => v.floatEmoji(Math.random() < 0.5 ? '🎵' : '🎶', k.top(), n, 0.38),
+      stars: () => { v.floatEmoji('✨', k.top(), 2, 0.35); v.particles.spawn(k.top(), { kind: 'sparkle', count: 8, speed: 1.6, up: 1.2, emissive: true, colors: [0xffd23f, 0xffffff, 0xff8fb1] }); },
+      sparkle: (n = 8, colors) => v.particles.spawn(k.local(0, 0.9, 0.3), { kind: 'sparkle', count: n, speed: 1.6, up: 1.5, emissive: true, ...(colors ? { colors } : {}) }),
+      dust: () => v.particles.spawn(k.local(0, 0.08, 0), { kind: 'crumb', count: 6, speed: 1.2, up: 0.6, colors: [0xf3e2c4, 0xe6cfb3, 0xffffff] }),
+      confetti: () => v.particles.spawn(k.top(), { kind: 'confetti', count: 30, speed: 3, up: 4, gravity: 5, life: 1.6, colors: [0xff3d8b, 0x2de2e6, 0xffe066, 0x9b5de5, 0x06d6a0] }),
+      bigHeart: () => {
+        const sp = M.badge('💗', { emoji: true }, 0.2); sp.position.copy(k.local(0, 1.9, 0.2)); v.scene.add(sp);
+        tween({ dur: 1.2, ease: ease.outCubic, onUpdate: (t) => { sp.scale.setScalar(0.2 + Math.min(1, t * 3) * 0.7); sp.position.y += 0.004; sp.material.opacity = t < 0.7 ? 1 : (1 - t) / 0.3; } }).then(() => { v.scene.remove(sp); sp.material.dispose(); });
+        sfx.play('tinkle');
+      },
+      disco: (dur = 1.5) => { const n = Math.round(dur / 0.15); for (let i = 0; i < n; i++) setTimeout(() => v.particles.spawn(k.local((Math.random() - 0.5) * 1.6, 2 + Math.random() * 0.6, 0.3), { kind: 'confetti', count: 2, speed: 0.6, up: 0, gravity: 1.5, life: 1.5 }), i * 150); },
+    };
+    return k;
+  }
+
+  resetCat(cat) {
+    const u = cat.userData;
+    u.rig.position.set(0, 0, 0); u.rig.rotation.set(0, 0, 0); u.rig.scale.set(1, 1, 1);
+    u.head.position.copy(u.rest.head); u.head.rotation.set(0, 0, 0);
+    u.paws.forEach((pw, i) => pw.position.copy(u.rest.paws[i]));
+    u.ears.forEach((e, i) => { e.rotation.x = 0; e.rotation.z = u.rest.ears[i]; });
+    u.eyes.forEach((e) => e.scale.set(1, 1, 1));
+    u.tailPivot.rotation.set(0, 0, 0);
+    u.mouth.visible = false; u.tongue.visible = false; u.blush.forEach((b) => { b.visible = false; });
+  }
+
+  /** Play one act (or a duet) on a cat. Returns when it is done; pose is restored after. */
+  async playAct(cat, act, other = null, otherKit = null) {
+    const u = cat.userData;
+    const cats = other ? [cat, other] : [cat];
+    cats.forEach((c) => { c.userData.act = true; c.userData.hop = true; c.userData.homeAtStart = (c.userData.spot || c.position).clone(); });
+    const k = this.catKit(cat);
+    k.home = u.homeAtStart;
+    const o = other ? (otherKit || this.catKit(other)) : null;
+    if (o) o.home = other.userData.homeAtStart;
+    try { await act.run(k, o); } catch (e) { console.warn('cat act', act.id, e); }
+    [k, o].forEach((kk) => kk && [...kk.props].forEach((sp) => kk.drop(sp)));
+    for (const c of cats) {
+      const uu = c.userData;
+      const spot = uu.spot || uu.homeAtStart;
+      await tween({ dur: 0.2, onUpdate: (t) => { c.position.lerp(spot, t); } });
+      this.resetCat(c);
+      c.position.copy(spot);
+      uu.act = false; uu.hop = false;
+    }
+  }
+
+  /** Tap a cat: she plays one of her 50+ acts. Tap fast for a combo, tap both for a duet. */
   pokeCat(cat) {
     const u = cat.userData;
     const now = performance.now();
-    u.taps = (now - (u.lastTap || 0) < 700) ? (u.taps || 0) + 1 : 1;
+    u.taps = (now - (u.lastTap || 0) < 650) ? (u.taps || 0) + 1 : 1;
     u.lastTap = now;
-    if (u.poked) return;
-    u.poked = true;
-    const p = cat === this.oreo ? 0.85 : cat === this.pixie ? 1.18 : 1;
-    const rig = u.rig, head = u.head;
-    const hearts = (n = 2) => this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3 * cat.scale.y, 0)), n);
-    const end = (ms = 500) => setTimeout(() => { u.poked = false; u.hop = false; }, ms);
-    if (u.taps >= 4) { u.taps = 0; this.catZoomies(cat, p); end(1700); return; }
-    const acts = [
-      () => { sfx.play('meow', { p }); this.catReact('hop', cat); hearts(); end(); },
-      () => { sfx.play('purr', { len: 1.2 }); u.hop = true; tween({ dur: 1.1, onUpdate: (k) => { rig.rotation.z = Math.sin(k * 30) * 0.06 * (1 - k); rig.scale.x = 1 + Math.sin(k * 50) * 0.02; head.rotation.z = Math.sin(k * 6) * 0.25; } }); hearts(4); end(1100); },
-      () => { sfx.play('mew', { p }); u.hop = true; tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.y = k * Math.PI * 2; rig.position.y = Math.sin(Math.PI * k) * 0.35; } }).then(() => { rig.rotation.y = 0; }); hearts(); end(650); },
-      () => { sfx.play('trill', { p }); u.hop = true; tween({ dur: 0.7, onUpdate: (k) => { head.rotation.z = Math.sin(k * Math.PI) * 0.45; rig.position.y = Math.abs(Math.sin(k * Math.PI * 3)) * 0.08; } }); hearts(1); end(750); },
-      () => { sfx.play('yawn', { p }); u.hop = true; u.busy = true; tween({ dur: 1.0, onUpdate: (k) => { const s = Math.sin(Math.PI * k); rig.scale.set(1 + s * 0.12, 1 - s * 0.14, 1 + s * 0.2); head.rotation.x = -0.4 * s; } }).then(() => { rig.scale.set(1, 1, 1); u.busy = false; }); end(1050); },
-      () => { u.hop = true; tween({ dur: 0.35, onUpdate: (k) => { head.rotation.x = -0.3 * k; } }).then(() => { sfx.play('sneeze'); this.particles.spawn(cat.position.clone().add(new THREE.Vector3(0, 1.0 * cat.scale.y, 0.3)), { kind: 'sparkle', count: 6, speed: 1.2, up: 1, colors: [0xffffff, 0xdff3ff] }); return tween({ dur: 0.3, onUpdate: (k) => { head.rotation.x = 0.35 * Math.sin(Math.PI * k); rig.position.y = Math.sin(Math.PI * k) * 0.12; } }); }).then(() => sfx.play('mew', { p })); end(800); },
-      () => { sfx.play('longmeow', { p }); u.hop = true; tween({ dur: 0.8, onUpdate: (k) => { rig.scale.y = 1 + Math.sin(Math.PI * k) * 0.12; head.rotation.x = -0.35 * Math.sin(Math.PI * k); } }); hearts(2); end(850); },
-      () => { sfx.play('purr', { len: 0.9 }); u.hop = true; tween({ dur: 0.9, ease: ease.inOutSine, onUpdate: (k) => { rig.rotation.z = Math.sin(Math.PI * k) * 1.2 * (cat === this.oreo ? 1 : -1); rig.position.y = Math.sin(Math.PI * k) * 0.1; } }).then(() => sfx.play('mew', { p })); hearts(3); end(950); },
-    ];
-    let i = Math.floor(Math.random() * acts.length);
-    if (i === u.lastAct) i = (i + 1) % acts.length;
-    u.lastAct = i;
-    acts[i]();
-    // the other cat sometimes answers
-    const other = cat === this.oreo ? this.pixie : cat === this.pixie ? this.oreo : null;
-    if (other && Math.random() < 0.35) setTimeout(() => { sfx.play('mew', { p: other === this.oreo ? 0.85 : 1.18 }); this.catReact('hop', other); }, 450);
+    const other = cat === this.oreo ? this.pixie : this.oreo;
+    if (u.act || u.busy) { if (u.taps >= 4) u.combo = true; return; }
+    const list = cat === this.pixie ? CAT_ACTS.pixie : cat === this.oreo ? CAT_ACTS.oreo : null;
+    if (!list) return;
+    // both cats tapped close together, or a lucky tap: a duet
+    const ou = other.userData;
+    const recentOther = now - (ou.lastTap || 0) < 900;
+    if (!ou.act && !ou.busy && (recentOther || Math.random() < 0.15)) {
+      const duets = CAT_ACTS.duet.filter((d) => this.mode !== 'menu' || !d.walk);
+      return this.playAct(cat, pickAct(duets, u, 'lastDuet'), other);
+    }
+    this.playAct(cat, pickAct(list, u, 'lastAct')).then(() => {
+      if (!u.combo) return;
+      u.combo = false;
+      this.catCombo(cat);
+    });
   }
 
-  /** Four quick taps: the cat does zoomies, a lap out and back. */
-  catZoomies(cat, p) {
-    const u = cat.userData, rig = u.rig;
-    const home = cat.position.clone(), side = cat.position.x < 0 ? -1 : 1;
-    sfx.play('trill', { p });
-    u.hop = true;
-    tween({ dur: 1.5, ease: ease.inOutSine, onUpdate: (k) => {
-      const a = k * Math.PI * 2;
-      cat.position.set(home.x - side * Math.sin(a) * 1.4, home.y + Math.abs(Math.sin(k * Math.PI * 8)) * 0.2, home.z + (1 - Math.cos(a)) * 0.5);
-      rig.rotation.y = -side * a;
-    } }).then(() => { cat.position.copy(home); rig.rotation.y = 0; sfx.play('meow', { p }); this.squash(cat, 0.2, 0.4); });
-    this.particles.spawn(home.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'sparkle', count: 12, speed: 2, up: 1.5, emissive: true });
+  /** Combo (4+ quick taps): Pixie goes MEGA ZOOMIES, Oreo sends a LOVE BURST. */
+  catCombo(cat) {
+    const isPixie = cat === this.pixie;
+    const act = isPixie
+      ? { id: 'mega-zoomies', run: async (k) => { k.say('trill'); k.confetti(); await k.anim(2.4, (t) => { const a = t * TAU2 * 2; k.cat.position.x = k.home.x + k.side * Math.sin(a) * 1.2; k.cat.position.z = k.home.z + Math.sin(2 * a) * 0.5; k.rotC(0, a, 0, Math.abs(Math.sin(t * 20 * Math.PI)) * 0.25); if (Math.random() < 0.2) k.dust(); }, (t) => t); k.say('tada'); k.stars(); k.confetti(); } }
+      : { id: 'love-burst', run: async (k) => { k.say('purr', { len: 1.8 }); k.blush(1); for (let i = 0; i < 6; i++) { k.hearts(2); await k.anim(0.25, (t) => { k.rig.scale.setScalar(1 + Math.sin(Math.PI * t) * 0.12); k.eyes(0.2); }); } k.bigHeart(); k.say('tada'); } };
+    this.playAct(cat, act);
   }
 
-  /** Every so often a cat does something on her own: a stretch, a meow, a yawn, a glance at the other. */
+  /** Every so often a cat does something on her own. */
   idleCat(dt) {
-    this.idleT = (this.idleT ?? 12) - dt;
+    this.idleT = (this.idleT ?? 9) - dt;
     if (this.idleT > 0) return;
-    this.idleT = 10 + Math.random() * 14;
+    this.idleT = 9 + Math.random() * 12;
+    if (this.drag) return;
     const cat = Math.random() < 0.5 ? this.oreo : this.pixie;
-    if (!cat?.visible || cat.userData.poked || cat.userData.busy) return;
-    const p = cat === this.oreo ? 0.85 : 1.18;
-    const u = cat.userData;
-    const r = Math.random();
-    if (r < 0.3) { sfx.play('mew', { p }); this.catReact('hop', cat); }
-    else if (r < 0.55) { sfx.play('yawn', { p }); u.busy = true; tween({ dur: 1.0, onUpdate: (k) => { const s = Math.sin(Math.PI * k); u.rig.scale.set(1 + s * 0.1, 1 - s * 0.12, 1 + s * 0.18); } }).then(() => { u.rig.scale.set(1, 1, 1); u.busy = false; }); }
-    else if (r < 0.8) { this.catReact('purr', cat); }
-    else { sfx.play('trill', { p }); const other = cat === this.oreo ? this.pixie : this.oreo; const prev = cat.userData.look; this.lookAtPoint(cat, other.position.clone().add(new THREE.Vector3(0, 0.8, 0))); setTimeout(() => { cat.userData.look = prev; }, 1500); }
+    if (!cat?.visible || cat.userData.act || cat.userData.busy) return;
+    const list = cat === this.pixie ? CAT_ACTS.pixie : CAT_ACTS.oreo;
+    this.playAct(cat, pickAct(list, cat.userData, 'lastAct'));
+  }
+
+  floatEmoji(emoji, pos, n = 2, size = 0.42) {
+    for (let i = 0; i < n; i++) {
+      const s = M.badge(emoji, { emoji: true }, size);
+      const p0 = pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.2));
+      s.position.copy(p0);
+      this.scene.add(s);
+      tween({ dur: 1.1, delay: i * 0.12, ease: ease.outCubic, onUpdate: (k) => {
+        s.position.set(p0.x + Math.sin(k * 6 + i) * 0.15, p0.y + k * 1.3, p0.z);
+        s.material.opacity = 1 - k * k; s.scale.setScalar(size * (0.6 + 0.6 * Math.min(1, k * 4)));
+      } }).then(() => { this.scene.remove(s); s.material.dispose(); });
+    }
   }
 
   pokeSwan(sw) {
@@ -381,7 +508,7 @@ export class ThreeView {
     this.showcase.visible = menu;
     const spots = menu ? [new THREE.Vector3(-1.75, GROUND_Y, 1.5), new THREE.Vector3(1.75, GROUND_Y, 1.5)] : [this.oreo.userData.home, this.pixie.userData.home];
     this.cats.forEach((c, i) => {
-      c.position.copy(spots[i]);
+      c.position.copy(spots[i]); c.userData.spot = spots[i].clone();
       c.scale.setScalar(menu ? 1.05 : 0.78); c.userData.baseScale = menu ? 1.05 : 0.78;
       c.rotation.y = menu ? (i ? -0.35 : 0.35) : c.userData.baseRotY;
       c.userData.look = menu ? this.camera.position.clone() : null;
@@ -767,6 +894,90 @@ export class ThreeView {
     this.scene.remove(cat);
   }
 
+  /** Swan Lift: a pair of swans glides over and every slice of one flavour floats up to them. */
+  async on_lift(b) {
+    sfx.play('honk');
+    const a = M.makeSwan(), m = M.makeSwan();
+    const y = 2.6, z = STREAM_Z + 0.4;
+    [a, m].forEach((sw, i) => { sw.scale.setScalar(0.8); sw.rotation.y = -Math.PI / 2; sw.position.set(-7 - i * 0.9, y, z); this.scene.add(sw); });
+    const glide = tween({ dur: 2.2, ease: ease.inOutSine, onUpdate: (k) => { a.position.x = lerp(-7, 7, k); m.position.x = lerp(-7.9, 6.1, k); a.position.y = y + Math.sin(k * 12) * 0.08; m.position.y = y + Math.sin(k * 12 + 1) * 0.08; } })
+      .then(() => { this.scene.remove(a); this.scene.remove(m); });
+    await wait(0.5);
+    const col = FLAVOUR[b.f]?.frosting ?? 0xffffff;
+    const flights = [];
+    b.lifted.forEach((l, li) => {
+      const obj = this.plates.get(l.plateId);
+      if (!obj) return;
+      l.sliceIds.forEach((id, si) => {
+        const sl = obj.userData.slices.get(id);
+        if (!sl) return;
+        obj.userData.slices.delete(id);
+        this.scene.attach(sl);
+        const p0 = sl.position.clone(), s0 = sl.scale.x;
+        const target = new THREE.Vector3((Math.random() - 0.5) * 3, y + 0.2, z);
+        flights.push(tween({ dur: 0.9, delay: (li * 2 + si) * 0.05, ease: ease.inOutSine, onUpdate: (k) => {
+          sl.position.lerpVectors(p0, target, k); sl.position.y += Math.sin(Math.PI * k) * 1.2;
+          sl.rotation.z = k * 2; sl.scale.setScalar(s0 * (1 - k * 0.8));
+        } }).then(() => { this.scene.remove(sl); this.particles.spawn(target, { kind: 'sparkle', count: 4, speed: 1, up: 0.5, emissive: true, colors: [col, 0xffffff] }); }));
+      });
+      this.layout(obj, l.order, 0.25);
+    });
+    sfx.play('whoosh');
+    await Promise.all(flights);
+    sfx.play('tinkle');
+    for (const e of b.emptied) {
+      const obj = this.plates.get(e.plateId);
+      this.plates.delete(e.plateId); this.cellMap.delete(key(e.at));
+      if (obj) to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.2, ease.inQuad).then(() => this.scene.remove(obj));
+    }
+    this.cats.forEach((c) => this.lookAtPoint(c, new THREE.Vector3(0, y, z)));
+    await glide;
+  }
+
+  /** Cat Avalanche: a stampede of cats pours across the board, gobbling every plate. */
+  async on_avalanche(b) {
+    sfx.play('fever');
+    if (!this.reduceMotion) this.shake = 0.35;
+    const cols = 4, runners = [];
+    const byRow = new Map();
+    b.plates.forEach((p) => { const r = p.at[1]; if (!byRow.has(r)) byRow.set(r, []); byRow.get(r).push(p); });
+    const rowsZ = [...new Set(b.plates.map((p) => p.at[1]))];
+    const lanes = Math.max(5, rowsZ.length + 2);
+    for (let i = 0; i < lanes; i++) {
+      const pal = M.VISITORS[i % M.VISITORS.length];
+      const cat = M.makeCat(pal);
+      const z = cellPos(0, Math.min(i, 4)).z + (Math.random() - 0.5) * 0.3;
+      cat.scale.setScalar(0.55); cat.userData.baseScale = 0.55;
+      cat.rotation.y = Math.PI / 2;
+      const x0 = -BW / 2 - 2 - Math.random() * 2.5, x1 = BW / 2 + 3;
+      cat.position.set(x0, 0, z);
+      this.scene.add(cat);
+      const dur = 1.6 + Math.random() * 0.5;
+      runners.push(tween({ dur, delay: i * 0.08, ease: ease.linear, onUpdate: (k) => {
+        cat.position.x = lerp(x0, x1, k);
+        cat.position.y = Math.abs(Math.sin(k * Math.PI * 10)) * 0.25;
+        cat.userData.rig.rotation.z = Math.sin(k * 40) * 0.1;
+      } }).then(() => this.scene.remove(cat)));
+      if (i % 2 === 0) setTimeout(() => sfx.play(i % 4 ? 'meow' : 'mew', { p: 0.8 + Math.random() * 0.6 }), 200 + i * 120);
+    }
+    // plates get gobbled column by column as the wave passes
+    for (let c = 0; c < cols; c++) {
+      await wait(0.22);
+      for (const p of b.plates.filter((q) => q.at[0] === c)) {
+        const obj = this.plates.get(p.plateId);
+        this.plates.delete(p.plateId); this.cellMap.delete(key(p.at));
+        if (!obj) continue;
+        sfx.play('chomp');
+        const colors = [...obj.userData.slices.values()].map((s) => FLAVOUR[s.userData.slice.f]?.frosting ?? 0xffffff);
+        this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'crumb', count: 10, colors: colors.length ? colors : [0xffffff], speed: 2.2, up: 2.5 });
+        to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.18, ease.inQuad).then(() => this.scene.remove(obj));
+      }
+    }
+    this.catReact('hop');
+    await Promise.all(runners);
+    sfx.play('tada');
+  }
+
   async on_smash(b) {
     const obj = this.plates.get(b.plateId);
     if (!obj) return;
@@ -816,6 +1027,7 @@ export class ThreeView {
   catReact(kind, only) {
     const list = only ? [only] : this.cats;
     for (const cat of list) {
+      if (cat.userData.act) continue;
       const rig = cat.userData.rig;
       cat.userData.hop = true;
       const done = () => { cat.userData.hop = false; };
@@ -910,6 +1122,7 @@ export class ThreeView {
     for (const cat of this.cats) {
       const u = cat.userData;
       u.t += dt;
+      if (u.act) continue;   // a behaviour act owns the whole pose
       const { rig, head, tailPivot, eyes, ears } = u;
       const mood = u.mood;
       // breathing
@@ -958,6 +1171,7 @@ export class ThreeView {
     }
     this.particles.update(dt);
     this.updateCats(dt);
+    this.cats.forEach((c) => animateOutfit(c, t));
     this.idleCat(dt);
     if ((this.swanTimer -= dt) <= 0) { this.swanTimer = 14 + Math.random() * 10; this.ambientSwans(); }
     if (this.showcase?.visible) {
