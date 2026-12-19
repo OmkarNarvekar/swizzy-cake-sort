@@ -36,7 +36,7 @@ test('cascade terminates on a busy board', () => {
 });
 
 test('cannot place on occupied cell, and full random runs end cleanly', () => {
-  for (let seed = 1; seed <= 40; seed++) {
+  for (let seed = 1; seed <= 300; seed++) {
     const save = defaultSave();
     const run = createRun({ save, seed });
     run.start();
@@ -47,7 +47,9 @@ test('cannot place on occupied cell, and full random runs end cleanly', () => {
       const i = run.tray.findIndex(Boolean);
       const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r]));
       const [c, r] = cells[(seed * 7 + moves) % cells.length];
-      assert.ok(run.tryPlace(i, c, r), 'legal move rejected');
+      const beats = run.tryPlace(i, c, r);
+      assert.ok(beats, 'legal move rejected');
+      assert.ok(beats.filter((x) => x.type === 'transfer').length < 40, 'runaway cascade');
       moves++;
     }
     assert.ok(run.state.over, 'run never ended');
@@ -68,4 +70,13 @@ test('boosters: hammer frees a cell, revive works once', () => {
   assert.ok(run.revive());
   assert.equal(run.state.over, false);
   assert.equal(run.board.emptyCount() >= 3, true);
+});
+
+test('no ping-pong between two plates with equal counts', () => {
+  const b = createBoard(4, 5);
+  b.set(0, 0, P('o', 'o', 'o', 'm'));
+  b.set(0, 1, P('o', 'o', 'o', 'p', 'p'));
+  const { beats, steps } = resolve(b, [[0, 0]], 6);
+  const transfers = beats.filter((x) => x.type === 'transfer').length;
+  assert.ok(transfers <= 3, `transfers ${transfers}, steps ${steps}`);
 });

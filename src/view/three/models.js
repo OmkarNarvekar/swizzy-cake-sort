@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { FLAVOUR } from '../../content/flavours.js';
 
-export const CELL = 1.2;           // board cell spacing (world units)
-export const SLICE_R = 0.46;
-export const SPONGE_H = 0.2;
-export const FROST_H = 0.07;
+export const CELL = 1.24;           // board cell spacing (world units)
+export const SLICE_R = 0.52;
+export const SPONGE_H = 0.27;
+export const FROST_H = 0.085;
 export const PLATE_TOP = 0.045;
 export const GAP = 0.035;          // gap between wedges until a cake completes
 const ARC = Math.PI / 3;
@@ -15,8 +15,11 @@ const matCache = new Map();
 export function mat(color, opts = {}) {
   const k = color + JSON.stringify(opts);
   if (!matCache.has(k)) {
-    const { roughness, metalness, ...rest } = opts; // cel-shaded look: PBR knobs don't apply
-    matCache.set(k, toon(color, rest));
+    // Glossy candy look for props; characters use toon() instead.
+    const { gloss, ...rest } = opts;
+    matCache.set(k, gloss
+      ? new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.25, ...rest })
+      : new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...rest }));
   }
   return matCache.get(k);
 }
@@ -74,7 +77,7 @@ function geo() {
   GEO.chip = new THREE.BoxGeometry(0.05, 0.035, 0.05);
   GEO.sprinkle = new THREE.CapsuleGeometry(0.012, 0.05, 2, 6);
   GEO.plate = new THREE.LatheGeometry(
-    [[0, 0], [0.47, 0], [0.53, 0.025], [0.57, 0.075], [0.585, 0.095], [0.56, 0.1], [0.5, 0.05], [0, 0.045]].map(([x, y]) => new THREE.Vector2(x, y)),
+    [[0, 0], [0.5, 0], [0.56, 0.02], [0.6, 0.06], [0.615, 0.08], [0.59, 0.085], [0.54, 0.045], [0, 0.04]].map(([x, y]) => new THREE.Vector2(x, y)),
     40,
   );
   return GEO;
@@ -165,12 +168,11 @@ export function dressSlice(root, s) {
   sponge.castShadow = true;
   const cream = new THREE.Mesh(G.cream, mat(0xfff8ec));
   cream.position.y = SPONGE_H * 0.45;
-  const frost = new THREE.Mesh(G.frost, gold ? mat(0xffc93c, { metalness: 0.55, roughness: 0.28, emissive: 0x553300 }) : mat(fl.frosting, { roughness: 0.55 }));
+  const frost = new THREE.Mesh(G.frost, gold ? mat(0xffc93c, { metalness: 0.55, roughness: 0.28, emissive: 0x553300 }) : mat(fl.frosting, { gloss: true }));
   frost.position.y = SPONGE_H;
   frost.castShadow = true;
   body.add(sponge, cream, frost);
-  cream.userData.noOutline = true;
-  addOutlines(sponge, 0.022, INK); addOutlines(frost, 0.022, INK);
+
   const top = topping(s.tag === 'wild' && !s.f ? 'sprinkles' : fl.topping, fl);
   top.position.copy(BISECT).multiplyScalar(SLICE_R * 0.62);
   top.position.y = SPONGE_H + FROST_H + 0.01;
@@ -182,7 +184,7 @@ export function dressSlice(root, s) {
 }
 function placeBadge(b) {
   b.position.copy(BISECT).multiplyScalar(SLICE_R * 0.5);
-  b.position.y = 0.6;
+  b.position.y = 0.72;
   b.userData.bob = Math.random() * 6;
   return b;
 }
@@ -196,11 +198,10 @@ export function setGap(root, g) {
 export function makePlate(plate) {
   const G = geo();
   const group = new THREE.Group();
-  const dish = new THREE.Mesh(G.plate, mat(0xfffaf3, { roughness: 0.35 }));
+  const dish = new THREE.Mesh(G.plate, mat(0xffffff, { gloss: true }));
   dish.castShadow = true; dish.receiveShadow = true;
-  addOutlines(dish, 0.025, INK);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.565, 0.012, 6, 40), mat(0x9fd8cf, { roughness: 0.4 }));
-  rim.rotation.x = Math.PI / 2; rim.position.y = 0.097;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.014, 6, 40), mat(0x4fc7b5, { roughness: 0.4 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.083;
   const holder = new THREE.Group();   // slices live here
   holder.position.y = PLATE_TOP;
   group.add(dish, rim, holder);
@@ -231,7 +232,6 @@ export function makeSlab(w, d, h, color) {
   g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, mat(color, { roughness: 0.85 }));
   m.receiveShadow = true; m.castShadow = true;
-  addOutlines(m, 0.06, INK);
   return m;
 }
 
@@ -355,8 +355,6 @@ export function makeSwan({ gold = false } = {}) {
   part(G.cone, 0xff7a1a, [0.045, 0.17, 0.045], [0.15, -0.025, 0], [0, 0, -Math.PI / 2 - 0.2], head, { roughness: 0.4 });
   part(G.ball, 0x1b1b22, [0.04, 0.035, 0.035], [0.08, 0.02, 0], [0, 0, 0], head, { roughness: 0.3 }); // knob
   for (const sz of [-1, 1]) part(G.ball, 0x1b1b22, [0.022, 0.022, 0.022], [0.04, 0.035, sz * 0.075], [0, 0, 0], head, { roughness: 0.2 });
-  g.traverse((m) => { if (m.isMesh && Math.min(m.scale.x, m.scale.y, m.scale.z) < 0.05) m.userData.noOutline = true; });
-  addOutlines(g, 0.03, INK);
   const seat = new THREE.Group(); seat.position.set(-0.1, 0.42, 0); g.add(seat);
   g.userData.seat = seat;
   g.userData.neck = neckG;

@@ -9,14 +9,14 @@ import { createParticles } from './particles.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
-const BW = cols * S + 0.5;
-const BD = rows * S + 0.5;
+const BW = cols * S + 0.34;
+const BD = rows * S + 0.34;
 const TRAY_Z = BD / 2 + 1.2;
 const STREAM_Z = -BD / 2 - 1.55;
 const GROUND_Y = -0.26;
 const key = ([c, r]) => c + ',' + r;
 export const cellPos = (c, r) => new THREE.Vector3((c - (cols - 1) / 2) * S, 0, (r - (rows - 1) / 2) * S);
-const trayPos = (i) => new THREE.Vector3((i - 1) * 1.55, 0, TRAY_Z);
+const trayPos = (i) => new THREE.Vector3((i - 1) * 1.62, 0, TRAY_Z);
 const lerp = (a, b, t) => a + (b - a) * t;
 const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
 
@@ -50,6 +50,9 @@ export class ThreeView {
     sun.shadow.bias = -0.0015;
     scene.add(sun);
 
+    const rim = new THREE.DirectionalLight(0xfff0d8, 1.6); // back light: bright edges make things pop
+    rim.position.set(0, 7, -10);
+    scene.add(rim);
     const fill = new THREE.DirectionalLight(0xffffff, 0.8);
     fill.position.set(-2, 6, 12);
     scene.add(fill);
@@ -77,16 +80,17 @@ export class ThreeView {
 
     const slab = M.makeSlab(BW, BD, 0.14, 0x94512a);
     slab.position.y = -0.2;
-    s.add(slab);
+    this.boardGroup = new THREE.Group(); s.add(this.boardGroup);
+    this.boardGroup.add(slab);
     this.discs = new Map();
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const d = M.makeCellDisc();
       d.position.copy(cellPos(c, r)); d.position.y = 0.004;
-      s.add(d); this.discs.set(key([c, r]), d);
+      this.boardGroup.add(d); this.discs.set(key([c, r]), d);
     }
-    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0x7a4220);
+    const shelf = M.makeSlab(5.3, 1.6, 0.08, 0x7a4220);
     shelf.position.set(0, -0.16, TRAY_Z);
-    s.add(shelf);
+    this.boardGroup.add(shelf);
 
     // stream for swan boats
     const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), M.mat(0x6fd3e6, { roughness: 0.25, metalness: 0.05 }));
@@ -121,9 +125,54 @@ export class ThreeView {
       cat.userData.baseRotY = cat.rotation.y;
       s.add(cat);
     }
-    const b1 = M.makeBowl('OREO', 0x6c8cff); b1.position.set(-2.55, GROUND_Y, catZ + 0.25); s.add(b1);
-    const b2 = M.makeBowl('PIXIE', 0xff8c5a); b2.position.set(2.55, GROUND_Y, catZ + 0.25); s.add(b2);
+    const b1 = M.makeBowl('OREO', 0x6c8cff); b1.position.set(-2.55, GROUND_Y, catZ + 0.25); this.boardGroup.add(b1);
+    const b2 = M.makeBowl('PIXIE', 0xff8c5a); b2.position.set(2.55, GROUND_Y, catZ + 0.25); this.boardGroup.add(b2);
+    this.buildShowcase();
     this.cats = [this.oreo, this.pixie];
+  }
+
+  // ---------------- menu showcase ----------------
+  /** Title-screen scene: a big rainbow cake on a pedestal, Oreo & Pixie beside it, slices floating around. */
+  buildShowcase() {
+    const g = (this.showcase = new THREE.Group());
+    g.position.set(0, GROUND_Y, 0.8);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 40), M.mat(0xfff4e6, { gloss: true }));
+    ped.position.y = 0.25; ped.castShadow = ped.receiveShadow = true;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.05, 8, 48), M.mat(0xff3d8b, { gloss: true }));
+    band.rotation.x = Math.PI / 2; band.position.y = 0.42;
+    const flav = ['strawberry', 'mango', 'lemon', 'mint', 'blueberry', 'ube'];
+    const cake = M.makePlate({ id: -100, slices: flav.map((f, i) => ({ id: -101 - i, f })) });
+    cake.userData.slices.forEach((sl) => M.setGap(sl, 0));
+    cake.scale.setScalar(1.75); cake.position.y = 0.5;
+    const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), M.mat(0xe0143c, { gloss: true }));
+    cherry.position.y = 0.5 + 1.75 * (M.PLATE_TOP + M.SPONGE_H + M.FROST_H) + 0.12; cherry.castShadow = true;
+    g.add(ped, band, cake, cherry);
+    this.showCake = cake;
+    this.floaters = ['oreo', 'pixie', 'raspberry', 'pistachio', 'bubblegum', 'peach'].map((f, i) => {
+      const sl = M.makeSlice({ id: -200 - i, f, tag: null });
+      sl.scale.setScalar(0.9);
+      g.add(sl);
+      return sl;
+    });
+    g.visible = false;
+    this.scene.add(g);
+  }
+
+  /** 'menu' shows the showcase; 'game' shows the board. */
+  setMode(mode) {
+    this.mode = mode;
+    const menu = mode === 'menu';
+    this.boardGroup.visible = !menu;
+    this.showcase.visible = menu;
+    const spots = menu ? [new THREE.Vector3(-1.75, GROUND_Y, 1.5), new THREE.Vector3(1.75, GROUND_Y, 1.5)] : [this.oreo.userData.home, this.pixie.userData.home];
+    this.cats.forEach((c, i) => {
+      c.position.copy(spots[i]);
+      c.scale.setScalar(menu ? 1.05 : 0.78); c.userData.baseScale = menu ? 1.05 : 0.78;
+      c.rotation.y = menu ? (i ? -0.35 : 0.35) : c.userData.baseRotY;
+      c.userData.look = menu ? this.camera.position.clone() : null;
+    });
+    this.resize();
+    if (menu) this.cats.forEach((c) => { c.userData.look = this.camera.position.clone(); });
   }
 
   // ---------------- layout ----------------
@@ -140,11 +189,12 @@ export class ThreeView {
 
     const top = 1 - (2 * this.insets.top) / h;
     const bottom = -1 + (2 * this.insets.bottom) / h;
-    const pts = [
-      [-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
-      [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55],
-    ].map((p) => new THREE.Vector3(...p));
-    const elev = THREE.MathUtils.degToRad(56);
+    const pts = (this.mode === 'menu'
+      ? [[-2.5, 0, -0.6], [2.5, 0, -0.6], [-2.5, 0, 2.2], [2.5, 0, 2.2], [0, 3.0, 0.3], [0, -0.3, 2.4]]
+      : [[-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
+        [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55]]
+    ).map((p) => new THREE.Vector3(...p));
+    const elev = THREE.MathUtils.degToRad(47);
     const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
     const up = new THREE.Vector3(0, Math.cos(elev), -Math.sin(elev));
     const target = new THREE.Vector3(0, 0, 0.5);
@@ -692,11 +742,19 @@ export class ThreeView {
     this.particles.update(dt);
     this.updateCats(dt);
     if ((this.swanTimer -= dt) <= 0) { this.swanTimer = 14 + Math.random() * 10; this.ambientSwans(); }
+    if (this.showcase?.visible) {
+      this.showCake.rotation.y += dt * 0.4;
+      this.floaters.forEach((sl, i) => {
+        const a = t * 0.5 + (i / this.floaters.length) * Math.PI * 2;
+        sl.position.set(Math.cos(a) * 1.7, 2.3 + Math.sin(t * 1.6 + i) * 0.2, Math.sin(a) * 1.0);
+        sl.rotation.set(0.5 + Math.sin(t + i) * 0.2, a * 1.5, 0.2);
+      });
+    }
     for (const r of this.ripples) { r.position.x += dt * 0.6; if (r.position.x > 11) r.position.x = -11; }
     // letter badges bob
     for (const o of [...this.plates.values(), ...this.tray]) {
       if (!o) continue;
-      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.6 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
+      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.72 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
     }
     if (this.feverOn) {
       this.confettiT -= dt;

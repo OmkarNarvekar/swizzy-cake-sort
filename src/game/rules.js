@@ -47,6 +47,9 @@ export function resolve(board, start, size) {
         if (src === target) continue;
         const sp = board.get(...src.g);
         if (!sp) continue;
+        // Slices only flow toward a pile at least as big as the one they leave,
+        // otherwise two plates can trade the same slices back and forth forever.
+        if (countOf(sp, f) > countOf(tp, f)) continue;
         const room = size - tp.slices.length;
         if (room <= 0) break;
         const moving = sp.slices.filter((s) => s.f === f).slice(0, room);
