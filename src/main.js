@@ -48,7 +48,7 @@ const menu = createMenu(ui, {
   onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => shopPanel(ui, save, { onBuy: (id) => buy(id) }),
+  onShop: () => shopPanel(ui, save, { onBuy: (id) => { const ok = buy(id); menu.refresh(); return ok; } }),
   onSettings: () => show('settings'),
 });
 const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });
