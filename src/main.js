@@ -16,6 +16,7 @@ import { gameOverPanel, cakeBookPanel, recordsPanel, confirmPanel } from './ui/p
 import { openShop } from './ui/shop.js';
 import { THEMES } from './view/three/ThreeView.js';
 import { PLATES, cleanOutfit } from './content/cosmetics.js';
+import { createDressRoom } from './ui/dressroom.js';
 
 const stage = document.getElementById('stage');
 const ui = document.getElementById('ui');
@@ -40,6 +41,7 @@ let busy = false;
 let dragging = null;
 let armed = null;        // booster waiting for a tap: { id, first? }
 let screen = 'menu';
+let dressPtr = null;
 
 // ---------------- UI ----------------
 const hud = createHud(ui, {
@@ -58,12 +60,21 @@ const menu = createMenu(ui, {
   onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: view.outfitThumb ? (who, slot, id) => view.outfitThumb(who, slot, id) : null }),
+  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn }),
   onSettings: () => show('settings'),
 });
 const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });
+const thumbFn = view.outfitThumb ? (who, slot, id, pieces) => view.outfitThumb(who, slot, id, pieces) : null;
+const dress = createDressRoom(ui, {
+  getSave: () => save, persist, thumb: thumbFn,
+  onBack: () => show('settings'),
+  onWho: (who) => view.setMode('dress', who),
+  onOutfit: (who, fit) => view.setOutfit(who, fit),
+  onPose: (small) => view.poseDress(small),
+});
 const settings = createSettings(ui, {
   getSave: () => save, persist,
+  onDress: () => show('dress'),
   onBack: () => show('menu'),
   onSecret: () => show('slot'),
   onChange: applySettings,
@@ -75,9 +86,11 @@ function show(name) {
   menu.show(name === 'menu');
   slot.show(name === 'slot');
   settings.show(name === 'settings');
+  dress.show(name === 'dress');
   hud.show(name === 'game');
   stage.style.visibility = name === 'slot' || name === 'settings' ? 'hidden' : 'visible';
   if (name === 'menu') { view.setMode('menu'); view.setInsets(window.innerHeight * 0.22, window.innerHeight * 0.4); }
+  if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
 
@@ -185,14 +198,19 @@ attachInput(stage, {
   down(x, y) {
     sfx.unlock();
     if (screen === 'menu') { view.poke(x, y); return; }
+    if (screen === 'dress') { dressPtr = { x0: x, y0: y, x, moved: false }; return; }
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
     if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
     view.poke(x, y);
   },
-  move(x, y) { if (dragging != null) view.dragTo(x, y); },
+  move(x, y) {
+    if (screen === 'dress' && dressPtr) { if (Math.abs(x - dressPtr.x0) > 8) dressPtr.moved = true; if (dressPtr.moved) view.spinDress(x - dressPtr.x); dressPtr.x = x; return; }
+    if (dragging != null) view.dragTo(x, y);
+  },
   up() {
+    if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved) view.poke(d.x0, d.y0); return; }
     if (dragging == null) return;
     const i = dragging; dragging = null;
     const cell = view.endDrag();
@@ -216,7 +234,7 @@ requestAnimationFrame(frame);
 show('menu');
 window.__swizzy = { view, get save() { return save; }, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');
-window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } });
+window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } if (screen === 'dress') view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

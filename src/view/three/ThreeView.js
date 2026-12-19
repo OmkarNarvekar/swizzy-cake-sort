@@ -205,7 +205,7 @@ export class ThreeView {
 
   /** Put an outfit on Oreo or Pixie: { head, face, neck } item ids. */
   /** A little portrait of a cat wearing one item, for the shop (data URL, cached). */
-  outfitThumb(who, slot, id) {
+  outfitThumb(who, slot, id, pieces) {
     const key = STYLE_KEY() + who + slot + id;
     this.thumbs ??= new Map();
     if (this.thumbs.has(key)) return this.thumbs.get(key);
@@ -223,10 +223,10 @@ export class ThreeView {
     const { r, sc, cam, cats } = this.thumbKit;
     const cat = cats[who];
     Object.values(cats).forEach((c) => { c.visible = c === cat; });
-    dressCat(cat, { [slot]: id });
+    dressCat(cat, pieces || { [slot]: id });
     // frame: hats/glasses on the face, neckwear on the chest, back items from behind
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)] }[id === 'tutu' ? 'tutu' : slot];
+    const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)], set: [V(1.5, 1.5, 3.6), V(0, 0.8, 0)] }[id === 'tutu' || id === 'mertail' ? 'tutu' : slot];
     cam.position.copy(shot[0]); cam.lookAt(shot[1]);
     r.render(sc, cam);
     const url = r.domElement.toDataURL('image/png');
@@ -418,7 +418,7 @@ export class ThreeView {
     // both cats tapped close together, or a lucky tap: a duet
     const ou = other.userData;
     const recentOther = now - (ou.lastTap || 0) < 900;
-    if (!ou.act && !ou.busy && (recentOther || Math.random() < 0.15)) {
+    if (this.mode !== 'dress' && !ou.act && !ou.busy && (recentOther || Math.random() < 0.15)) {
       const duets = CAT_ACTS.duet.filter((d) => this.mode !== 'menu' || !d.walk);
       return this.playAct(cat, pickAct(duets, u, 'lastDuet'), other);
     }
@@ -534,8 +534,10 @@ export class ThreeView {
     this.blowing = false;
   }
 
-  setMode(mode) {
+  setMode(mode, who) {
     this.mode = mode;
+    if (mode === 'dress') return this.enterDress(who || 'pixie');
+    this.cats.forEach((c) => { c.visible = true; });
     const menu = mode === 'menu';
     this.boardGroup.visible = !menu;
     this.showcase.visible = menu;
@@ -553,6 +555,38 @@ export class ThreeView {
   // ---------------- layout ----------------
   setInsets(top, bottom) { this.insets = { top, bottom }; this.resize(); }
 
+  /** Dressing room: one cat, big and centred, nothing else on stage. */
+  enterDress(who) {
+    this.dressWho = who;
+    this.boardGroup.visible = false; this.showcase.visible = false;
+    const cat = who === 'oreo' ? this.oreo : this.pixie;
+    this.cats.forEach((c) => {
+      c.visible = c === cat;
+      const p = new THREE.Vector3(0, GROUND_Y, 0);
+      c.position.copy(p); c.userData.spot = p.clone();
+      c.scale.setScalar(1); c.userData.baseScale = 1; c.rotation.y = 0;
+    });
+    this.resize();
+    cat.userData.look = this.camera.position.clone();
+  }
+  /** Drag to turn the dressed cat round. */
+  spinDress(dx) {
+    const cat = this.dressWho === 'oreo' ? this.oreo : this.pixie;
+    if (cat && this.mode === 'dress') cat.rotation.y += dx * 0.012;
+  }
+  /** A random trick, for the dressing room's "pose" button; small = a quick happy wiggle after trying something on. */
+  poseDress(small) {
+    const cat = this.dressWho === 'oreo' ? this.oreo : this.pixie;
+    if (!cat || cat.userData.act || cat.userData.busy) return;
+    if (small) {
+      this.squash(cat, 0.18, 0.6);
+      this.floatEmoji(Math.random() < 0.5 ? '✨' : '💗', cat.position.clone().add(new THREE.Vector3(0, 1.9, 0.3)), 3, 0.38);
+      sfx.play(Math.random() < 0.5 ? 'mrrp' : 'meow', { p: cat === this.oreo ? 0.85 : 1.18 });
+      return;
+    }
+    this.playAct(cat, pickAct(cat === this.pixie ? CAT_ACTS.pixie : CAT_ACTS.oreo, cat.userData, 'lastAct'));
+  }
+
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -565,15 +599,16 @@ export class ThreeView {
 
     const top = 1 - (2 * this.insets.top) / h;
     const bottom = -1 + (2 * this.insets.bottom) / h;
-    const pts = (this.mode === 'menu'
+    const pts = this.mode === 'dress' ? [[-0.95, GROUND_Y, 0.4], [0.95, GROUND_Y, 0.4], [-0.95, 2.05, 0], [0.95, 2.05, 0], [-0.95, 0.8, -0.6], [0.95, 0.8, -0.6]].map((p) => new THREE.Vector3(...p)) : (this.mode === 'menu'
       ? [[-2.5, 0, -0.6], [2.5, 0, -0.6], [-2.5, 0, 2.2], [2.5, 0, 2.2], [0, 3.0, 0.3], [0, -0.3, 2.4]]
       : [[-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
         [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55]]
     ).map((p) => new THREE.Vector3(...p));
-    const elev = THREE.MathUtils.degToRad(47);
+    const dress = this.mode === 'dress';
+    const elev = THREE.MathUtils.degToRad(dress ? 14 : 47);
     const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
     const up = new THREE.Vector3(0, Math.cos(elev), -Math.sin(elev));
-    const target = new THREE.Vector3(0, 0, 0.5);
+    const target = dress ? new THREE.Vector3(0, 0.8, 0) : new THREE.Vector3(0, 0, 0.5);
     const place = (d) => { cam.position.copy(target).addScaledVector(dir, d); cam.lookAt(target); cam.updateMatrixWorld(); };
     const bounds = () => {
       let minY = 9, maxY = -9, maxX = 0;
@@ -581,7 +616,7 @@ export class ThreeView {
       return { minY, maxY, maxX };
     };
     for (let pass = 0; pass < 3; pass++) {
-      let lo = 4, hi = 80;
+      let lo = dress ? 1.5 : 4, hi = 80;
       for (let i = 0; i < 28; i++) {
         const d = (lo + hi) / 2; place(d);
         const b = bounds();
@@ -591,7 +626,7 @@ export class ThreeView {
       place(hi);
       const b = bounds();
       // game: pin the scene to the top (no dead space above the stream); menu: centre it
-      const shift = this.mode === 'menu' ? ((b.maxY + b.minY) / 2 - (top + bottom) / 2) : (b.maxY - top * 0.985);
+      const shift = this.mode === 'menu' || dress ? ((b.maxY + b.minY) / 2 - (top + bottom) / 2) : (b.maxY - top * 0.985);
       const visH = 2 * hi * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       target.addScaledVector(up, shift * visH / 2);
     }

@@ -48,6 +48,9 @@ const UI = {
     <path d="M24 30 V36" fill="none"/><rect x="15" y="36" width="18" height="6" rx="2" fill="#c8814a"/><path d="M19 12 V19" fill="none" stroke="#fff3b0"/>`),
   shop: S(`<path d="M8 18 H40 L37 40 H11 Z" fill="#ffe7c9"/><path d="M16 18 Q16 6 24 6 Q32 6 32 18" fill="none"/>
     <path d="M8 18 H40 L39 24 Q35 28 31.5 24 Q28 28 24 24 Q20 28 16.5 24 Q13 28 9 24 Z" fill="#ff5c8a"/><circle cx="24" cy="32" r="3.5" fill="#8fe3c0"/>`),
+  hanger: S(`<path d="M24 14 Q24 8 29 9 Q33 11 30 15 Q27 17 24 18 L7 32 Q5 35 9 35 H39 Q43 35 41 32 L24 18" fill="#ffe7c9"/>`),
+  dice: S(`<rect x="8" y="8" width="32" height="32" rx="8" fill="#fff"/><circle cx="17" cy="17" r="3" fill="#2a2140" stroke="none"/><circle cx="31" cy="31" r="3" fill="#2a2140" stroke="none"/><circle cx="24" cy="24" r="3" fill="#2a2140" stroke="none"/><circle cx="31" cy="17" r="3" fill="#2a2140" stroke="none"/><circle cx="17" cy="31" r="3" fill="#2a2140" stroke="none"/>`),
+  paw: S(`<ellipse cx="24" cy="30" rx="9" ry="8" fill="#ff8fb1"/><circle cx="13" cy="20" r="4" fill="#ff8fb1"/><circle cx="20" cy="13" r="4" fill="#ff8fb1"/><circle cx="28" cy="13" r="4" fill="#ff8fb1"/><circle cx="35" cy="20" r="4" fill="#ff8fb1"/>`),
   swan: S(`<path d="M9 30 Q12 41 26 40 Q40 39 41 28 Q33 33 27 29 Q31 22 29 15 Q27 7 20 8 Q14 10 17 16 L22 14 Q25 17 22 25 Q14 24 9 30 Z" fill="#fff"/>
     <path d="M17 16 L12 18 L17 13" fill="#ff9a3c"/><circle cx="20.5" cy="11.5" r="1.2" fill="${INK}" stroke="none"/>`),
 };

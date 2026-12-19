@@ -39,7 +39,9 @@ export const BUILD = {
     ...[0, 1, 2, 3, 4].map((i) => { const a = i / 5 * Math.PI * 2; return mesh(G.cone, 0xffc93c, [0.06, 0.14, 0.06], [Math.cos(a) * 0.2, 0.16, Math.sin(a) * 0.2], [0, 0, 0], GOLD); }),
     mesh(G.ball, 0xe0243c, [0.04, 0.04, 0.03], [0, 0.05, 0.24], [0, 0, 0], { roughness: 0.2 }), mesh(G.ball, 0x3a7bff, [0.03, 0.03, 0.03], [0.17, 0.05, 0.17], [0, 0, 0], { roughness: 0.2 })),
   // ----- face (anchor sits between the eyes, just in front of the face) -----
-  shades: () => group(...[-1, 1].map((sx) => mesh(G.cyl, 0x15121c, [0.12, 0.03, 0.09], [sx * 0.17, 0, 0.05], [Math.PI / 2, 0, 0], { roughness: 0.15 })), mesh(G.cyl, 0x15121c, [0.012, 0.14, 0.012], [0, 0.02, 0.06], [0, 0, Math.PI / 2])),
+  shades: () => group(...[-1, 1].flatMap((sx) => [mesh(G.cyl, 0x24365e, [0.12, 0.03, 0.09], [sx * 0.17, 0, 0.05], [Math.PI / 2, 0, 0], { roughness: 0.05, metalness: 0.5, emissive: 0x0a1430 }),
+    mesh(G.torus(0.115, 0.012), 0xff3d6e, [1, 0.78, 1], [sx * 0.17, 0, 0.068]), mesh(G.ball, 0xffffff, [0.03, 0.015, 0.01], [sx * 0.17 - 0.04, 0.03, 0.07], [0, 0, 0.6], { emissive: 0xffffff, emissiveIntensity: 0.6 })]),
+    mesh(G.cyl, 0xff3d6e, [0.012, 0.12, 0.012], [0, 0.02, 0.07], [0, 0, Math.PI / 2])),
   round: () => group(...[-1, 1].map((sx) => mesh(G.torus(0.1, 0.012), 0x8a5a2a, [1, 1, 1], [sx * 0.17, 0, 0.06], [0, 0, 0], GOLD)), mesh(G.cyl, 0x8a5a2a, [0.01, 0.1, 0.01], [0, 0.01, 0.07], [0, 0, Math.PI / 2])),
   hearts: () => group(...[-1, 1].map((sx) => group(mesh(G.ball, 0xff3d8b, [0.065, 0.065, 0.02], [sx * 0.17 - 0.035, 0.02, 0.06]), mesh(G.ball, 0xff3d8b, [0.065, 0.065, 0.02], [sx * 0.17 + 0.035, 0.02, 0.06]), mesh(G.cone, 0xff3d8b, [0.085, 0.09, 0.02], [sx * 0.17, -0.05, 0.06], [Math.PI, 0, 0])))),
   stars: () => group(...[-1, 1].map((sx) => mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.025, 5), 0xffd23f, [1, 1, 1], [sx * 0.17, 0, 0.06], [Math.PI / 2, 0, 0], GOLD))),
@@ -150,6 +152,117 @@ Object.assign(BUILD, {
   batwings: () => group(...[-1, 1].flatMap((sx) => [0, 1, 2].map((k) => mesh(G.cone, 0x8a5cd6, [0.12, 0.4 - k * 0.06, 0.02], [sx * (0.2 + k * 0.12), 0.14 - k * 0.05, -0.16], [0.2, 0, sx * (1.9 - k * 0.25)])))),
   starballoon: () => { const b = group(mesh(star5, 0x3a7bff, [0.3, 0.1, 0.3], [0, 0, 0], [Math.PI / 2, 0, 0], { roughness: 0.2, emissive: 0x0a1a40 })); b.position.set(-0.3, 0.62, -0.1); b.userData.float = true;
     return group(mesh(G.cyl, 0xffffff, [0.005, 0.62, 0.005], [-0.15, 0.28, -0.05], [0, 0, 0.45]), b); },
+});
+
+
+// ---------- round 3: themed costumes (space, mariachi, baseball, circus, knights, sea, …) ----------
+const STRAW = 0xf2d28b, WHITE = 0xffffff, INKC = 0x1e1b26, STEEL = { metalness: 0.55, roughness: 0.3 };
+const bubble = (trim) => group(
+  mesh(G.ball, 0xd8f4ff, [0.6, 0.56, 0.58], [0, -0.36, 0.03], [0, 0, 0], { transparent: true, opacity: 0.28, roughness: 0.05, emissive: 0x1a3a4a, side: THREE.DoubleSide }),
+  mesh(G.ball, WHITE, [0.12, 0.05, 0.04], [-0.2, -0.05, 0.42], [0, 0, 0.5], { transparent: true, opacity: 0.7, emissive: 0xffffff, emissiveIntensity: 0.5 }),
+  mesh(G.torus(0.42, 0.07), WHITE, [1, 1, 1], [0, -0.86, 0.03], [Math.PI / 2, 0, 0]), mesh(G.torus(0.42, 0.025), trim, [1, 1, 1], [0, -0.8, 0.03], [Math.PI / 2, 0, 0]),
+  mesh(G.cyl, 0xb0b8c8, [0.012, 0.12, 0.012], [0.12, 0.24, 0], [0, 0, -0.2], STEEL), mesh(G.ball, trim, [0.035, 0.035, 0.035], [0.135, 0.31, 0], [0, 0, 0], { emissive: trim, emissiveIntensity: 0.6 }));
+const spaceCollar = (trim) => group(ring(0.34, 0.07, WHITE), mesh(G.cyl, trim, [0.07, 0.02, 0.07], [0.12, -0.08, 0.2], [Math.PI / 2 - 0.3, 0, 0]), mesh(G.cyl, 0xe0242e, [0.05, 0.02, 0.05], [-0.12, -0.08, 0.2], [Math.PI / 2 - 0.3, 0, 0]));
+const oxyPack = (trim) => group(mesh(G.ball, WHITE, [0.25, 0.27, 0.11], [0, -0.05, -0.07]), ...[-1, 1].map((sx) => mesh(G.cyl, trim, [0.06, 0.3, 0.06], [sx * 0.13, -0.02, -0.17])),
+  mesh(G.cyl, 0x8fe3ff, [0.04, 0.02, 0.04], [0, 0.06, -0.19], [Math.PI / 2, 0, 0], { emissive: 0x2aa8d8, emissiveIntensity: 0.8 }));
+const sombrero = (band, pom, flowers) => { const g = group(mesh(G.cyl, STRAW, [0.72, 0.025, 0.72], [0, 0.0, 0]), mesh(G.torus(0.72, 0.04), STRAW, [1, 1, 1], [0, 0.03, 0], [Math.PI / 2, 0, 0]),
+  mesh(new THREE.CylinderGeometry(0.15, 0.25, 0.32, 20), STRAW, [1, 1, 1], [0, 0.17, 0]), mesh(G.cyl, band, [0.235, 0.07, 0.235], [0, 0.06, 0]),
+  ...Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2; return mesh(G.ball, pom[k % pom.length], [0.045, 0.045, 0.045], [Math.cos(a) * 0.72, -0.02, Math.sin(a) * 0.72]); }),
+  ...(flowers ? [0, 1, 2].map((k) => mesh(G.ball, [0xff5c8a, 0xffe14a, 0xffffff][k], [0.06, 0.06, 0.04], [-0.12 + k * 0.12, 0.08, 0.24])) : []));
+  g.rotation.x = -0.32; g.position.y = 0.04; g.scale.setScalar(0.88); return g; };
+const bigBow = (c, c2) => group(mesh(G.cone, c, [0.13, 0.2, 0.06], [-0.12, 0, 0.21], [0, 0, Math.PI / 2]), mesh(G.cone, c, [0.13, 0.2, 0.06], [0.12, 0, 0.21], [0, 0, -Math.PI / 2]),
+  mesh(G.ball, c2, [0.055, 0.055, 0.05], [0, 0, 0.23]), mesh(G.cone, c, [0.05, 0.16, 0.03], [-0.05, -0.12, 0.2], [0, 0, 0.3]), mesh(G.cone, c, [0.05, 0.16, 0.03], [0.05, -0.12, 0.2], [0, 0, -0.3]));
+const eyeBlack = (c) => group(...[-1, 1].map((sx) => mesh(G.ball, c, [0.07, 0.022, 0.015], [sx * 0.17, -0.12, -0.01])));
+const bat = (c) => { const g = group(mesh(new THREE.CylinderGeometry(0.055, 0.025, 0.85, 12), c, [1, 1, 1], [0, 0, 0]), mesh(G.cyl, INKC, [0.032, 0.12, 0.032], [0, -0.38, 0]),
+    mesh(G.ball, 0xa8683a, [0.15, 0.15, 0.07], [0.16, -0.15, 0.02])); g.position.set(0, 0.0, -0.13); g.rotation.set(0, 0, -0.7); return g; };
+const ringHat = (c, tilt = 0) => group(mesh(G.cyl, c, [0.36, 0.025, 0.36], [0, -0.02, 0], [0, 0, tilt]), mesh(G.cyl, c, [0.2, 0.36, 0.2], [Math.sin(-tilt) * 0.17, 0.16, 0], [0, 0, tilt]),
+  mesh(G.cyl, 0xffc93c, [0.205, 0.06, 0.205], [Math.sin(-tilt) * 0.05, 0.03, 0], [0, 0, tilt], GOLD), mesh(star5, 0xffc93c, [0.05, 0.02, 0.05], [Math.sin(-tilt) * 0.1, 0.12, 0.2], [Math.PI / 2, 0, 0], GOLD));
+const ringCollar = (c) => group(ring(0.34, 0.05, c), ...[0, 1, 2].map((k) => mesh(G.ball, 0xffc93c, [0.025, 0.025, 0.02], [0, -0.12 - k * 0.1, 0.23 - k * 0.01], [0, 0, 0], GOLD)),
+  mesh(G.cone, WHITE, [0.07, 0.1, 0.04], [-0.06, 0, 0.22], [0, 0, Math.PI / 2]), mesh(G.cone, WHITE, [0.07, 0.1, 0.04], [0.06, 0, 0.22], [0, 0, -Math.PI / 2]));
+const tails = (c) => group(...[-1, 1].map((sx) => group(mesh(G.cyl, c, [0.12, 0.55, 0.025], [sx * 0.11, -0.45, -0.1], [-0.25, 0, sx * 0.08]),
+  mesh(G.cyl, 0xffc93c, [0.122, 0.03, 0.027], [sx * 0.11, -0.7, -0.03], [-0.25, 0, sx * 0.08], GOLD))));
+const cape = (c, emblem) => group(ring(0.33, 0.03, c), mesh(new THREE.CylinderGeometry(0.34, 0.5, 0.75, 16, 1, true, Math.PI * 0.6, Math.PI * 0.8), c, [1, 1, 1], [0, -0.38, -0.12], [0, 0, 0], { side: THREE.DoubleSide }),
+  ...(emblem ? [mesh(star5, emblem, [0.1, 0.02, 0.1], [0, -0.35, -0.6], [Math.PI / 2, 0, 0], GOLD)] : []));
+const coloredHat = (base) => (c) => { const g = BUILD[base](); g.traverse((o) => { if (o.isMesh && o.material?.color && !o.material.metalness) o.material = toon(c); }); return g; };
+
+Object.assign(BUILD, {
+  // space
+  helmet: () => bubble(0x3a7bff), phelmet: () => bubble(0xff5c8a),
+  spacecollar: () => spaceCollar(0x3a7bff), pspacecollar: () => spaceCollar(0xff5c8a),
+  oxypack: () => oxyPack(0x9aa3b5), poxypack: () => oxyPack(0xff8fc8),
+  // mariachi
+  sombrero: () => sombrero(0xe0242e, [0xe0242e, 0x2fae6a, 0xffffff]), psombrero: () => sombrero(0xff5c8a, [0xff5c8a, 0xffe14a, 0x5fd3ff], true),
+  mbow: () => bigBow(0xe0242e, 0xffc93c), pmbow: () => bigBow(0xff5c8a, 0xffe14a),
+  maracas: () => group(...[-1, 1].map((sx) => { const m = group(mesh(G.ball, sx < 0 ? 0xffe14a : 0x2fae6a, [0.1, 0.12, 0.1], [0, 0.18, 0]), mesh(G.ball, 0xe0242e, [0.102, 0.03, 0.102], [0, 0.18, 0]), mesh(G.cyl, 0xa8683a, [0.022, 0.25, 0.022], [0, 0, 0])); m.position.set(sx * 0.12, -0.05, -0.12); m.rotation.z = sx * 0.5; return m; })),
+  // baseball
+  eyeblack: () => eyeBlack(INKC), peyeblack: () => eyeBlack(0xff3d8b),
+  bat: () => bat(0xd9a66a), pbat: () => bat(0xff8fc8),
+  pcap: () => group(mesh(half(), 0xff5c8a, [0.36, 0.2, 0.34], [0, -0.05, 0]), mesh(G.cyl, 0xff5c8a, [0.2, 0.02, 0.2], [0, -0.04, 0.38]), mesh(G.ball, WHITE, [0.04, 0.03, 0.04], [0, 0.15, 0]),
+    mesh(G.cyl, WHITE, [0.2, 0.06, 0.03], [0, -0.04, -0.3], [0, 0, 0]), mesh(G.ball, 0xffffff, [0.06, 0.06, 0.02], [0, 0.04, 0.33])),
+  // circus
+  ringhat: () => ringHat(0xd81b3a), pringhat: () => ringHat(0xff5c8a, 0.25),
+  ringstache: () => group(...[-1, 1].map((sx) => group(mesh(G.torus(0.07, 0.024, Math.PI), INKC, [1, 1, 1], [sx * 0.07, -0.24, 0.03], [0, 0, sx > 0 ? Math.PI : 0]),
+    mesh(G.torus(0.035, 0.014, Math.PI * 1.5), INKC, [1, 1, 1], [sx * 0.16, -0.21, 0.02], [0, 0, sx > 0 ? -0.5 : Math.PI + 0.5])))),
+  ringcollar: () => ringCollar(0xd81b3a), pringcollar: () => ringCollar(0xff5c8a),
+  tails: () => tails(0xd81b3a), ptails: () => tails(0xff5c8a),
+  // knights & royals
+  knight: () => group(mesh(half(), 0xb8c0cf, [0.44, 0.42, 0.42], [0, -0.3, 0], [0, 0, 0], STEEL), mesh(G.cyl, 0x2a2a33, [0.3, 0.04, 0.02], [0, -0.32, 0.41]),
+    mesh(G.cyl, 0xb8c0cf, [0.445, 0.04, 0.425], [0, -0.3, 0], [0, 0, 0], STEEL), mesh(G.cone, 0xe0242e, [0.08, 0.3, 0.08], [0, 0.18, -0.05], [-0.4, 0, 0])),
+  shield: () => group(mesh(G.cyl, 0x3a7bff, [0.3, 0.04, 0.3], [0, -0.05, -0.12], [Math.PI / 2, 0, 0]), mesh(G.torus(0.3, 0.03), 0xffc93c, [1, 1, 1], [0, -0.05, -0.14], [0, 0, 0], GOLD),
+    mesh(star5, 0xffc93c, [0.11, 0.02, 0.11], [0, -0.05, -0.15], [Math.PI / 2, 0, 0], GOLD)),
+  royalcape: () => cape(0x8a5cf6, 0xffc93c), pcape: () => cape(0xff5c8a, 0xffd23f), cloak: () => cape(0x8a6a4a),
+  // detective
+  deerstalker: () => group(mesh(half(), 0xa8835a, [0.38, 0.27, 0.36], [0, -0.06, 0]), mesh(G.ball, 0xa8835a, [0.2, 0.02, 0.14], [0, -0.06, 0.36]), mesh(G.ball, 0xa8835a, [0.2, 0.02, 0.14], [0, -0.06, -0.36]),
+    mesh(G.ball, 0x7a5a3a, [0.04, 0.03, 0.04], [0, 0.21, 0])),
+  // firefighter
+  firehat: () => group(mesh(half(), 0xe0242e, [0.38, 0.27, 0.36], [0, -0.06, 0]), mesh(G.ball, 0xe0242e, [0.42, 0.02, 0.48], [0, -0.07, -0.06]), mesh(G.cyl, 0xffc93c, [0.09, 0.02, 0.09], [0, 0.06, 0.33], [Math.PI / 2 - 0.4, 0, 0], GOLD)),
+  firetank: () => group(mesh(G.cyl, 0xe0242e, [0.11, 0.42, 0.11], [0, -0.05, -0.14]), mesh(G.ball, 0xb8c0cf, [0.07, 0.05, 0.07], [0, 0.2, -0.14], [0, 0, 0], STEEL), mesh(G.torus(0.12, 0.02, Math.PI), INKC, [1, 1, 1], [0.12, 0.08, -0.1], [0, Math.PI / 2, 0])),
+  // pharaoh
+  nemes: () => group(mesh(half(), 0x2f5aa8, [0.46, 0.34, 0.44], [0, -0.14, 0]),
+    ...[0, 1, 2].map((k) => mesh(G.torus(0.455 - k * 0.07, 0.025), 0xffc93c, [1, 1, 1], [0, -0.12 + k * 0.1, 0], [Math.PI / 2, 0, 0], GOLD)),
+    ...[-1, 1].flatMap((sx) => [mesh(G.cyl, 0x2f5aa8, [0.11, 0.5, 0.05], [sx * 0.42, -0.44, 0.1], [0, 0, sx * 0.12]), mesh(G.cyl, 0xffc93c, [0.112, 0.05, 0.052], [sx * 0.42, -0.36, 0.1], [0, 0, sx * 0.12], GOLD), mesh(G.cyl, 0xffc93c, [0.112, 0.05, 0.052], [sx * 0.43, -0.52, 0.1], [0, 0, sx * 0.12], GOLD)]),
+    mesh(G.ball, 0xffc93c, [0.05, 0.08, 0.04], [0, -0.02, 0.43], [0, 0, 0], GOLD), mesh(G.ball, 0xe0242e, [0.025, 0.025, 0.02], [0, 0.0, 0.47])),
+  usekh: () => group(mesh(G.torus(0.36, 0.06), 0xffc93c, [1, 1, 0.9], [0, -0.03, -0.12], [Math.PI / 2, 0, 0], GOLD), mesh(G.torus(0.42, 0.05), 0x2f5aa8, [1, 1, 0.9], [0, -0.08, -0.12], [Math.PI / 2, 0, 0]),
+    mesh(G.torus(0.48, 0.04), 0xffc93c, [1, 1, 0.9], [0, -0.12, -0.12], [Math.PI / 2, 0, 0], GOLD)),
+  // ninja
+  headband: () => group(mesh(G.torus(0.42, 0.04), 0x2a2a33, [1, 1, 1], [0, -0.25, 0], [Math.PI / 2, 0, 0]), mesh(G.cyl, 0xb8c0cf, [0.08, 0.05, 0.02], [0, -0.25, 0.42], [0, 0, 0], STEEL),
+    ...[-1, 1].map((sx) => mesh(G.cyl, 0x2a2a33, [0.03, 0.22, 0.01], [sx * 0.06, -0.35, -0.44], [0.6, 0, sx * 0.3]))),
+  ninjamask: () => group(mesh(G.ball, 0x2a2a33, [0.3, 0.14, 0.12], [0, -0.17, -0.02])),
+  scroll: () => { const g = group(mesh(G.cyl, 0xfff1cc, [0.06, 0.5, 0.06], [0, 0, 0]), mesh(G.cyl, 0xe0242e, [0.065, 0.05, 0.065], [0, 0.22, 0]), mesh(G.cyl, 0xe0242e, [0.065, 0.05, 0.065], [0, -0.22, 0])); g.position.set(0, -0.05, -0.14); g.rotation.z = 0.9; return g; },
+  // rock
+  mohawk: () => group(...[0, 1, 2, 3, 4].map((k) => mesh(G.cone, [0xff3d8b, 0xb05cff, 0x3a7bff, 0x2fae6a, 0xffd23f][k], [0.07, 0.34 - Math.abs(k - 2) * 0.05, 0.07], [0, 0.08, 0.26 - k * 0.13], [0.45 - k * 0.22, 0, 0]))),
+  spikecollar: () => group(ring(0.33, 0.045, INKC), ...Array.from({ length: 7 }, (_, k) => { const a = (k / 6 - 0.5) * 2.2; return mesh(G.cone, 0xd0d6e2, [0.03, 0.07, 0.03], [Math.sin(a) * 0.36, 0, Math.cos(a) * 0.33 - 0.12], [Math.PI / 2, 0, -a], STEEL); })),
+  eguitar: () => { const g = group(mesh(G.cone, 0xe0242e, [0.2, 0.3, 0.05], [0, -0.1, 0], [Math.PI, 0, 0]), mesh(G.ball, 0xe0242e, [0.16, 0.12, 0.05], [0, -0.22, 0]), mesh(G.cyl, INKC, [0.03, 0.45, 0.015], [0, 0.25, 0]),
+    mesh(G.cone, INKC, [0.05, 0.1, 0.02], [0, 0.5, 0])); g.position.set(0, -0.05, -0.12); g.rotation.set(0, Math.PI, -0.7); return g; },
+  // sea
+  snorkel: () => group(mesh(G.torus(0.2, 0.03), 0xffd23f, [1.3, 0.75, 1], [0, 0.0, 0.05]), mesh(G.ball, 0x9fe8ff, [0.24, 0.14, 0.03], [0, 0.0, 0.05], [0, 0, 0], { transparent: true, opacity: 0.5, emissive: 0x0a3040 }),
+    mesh(G.cyl, 0xff8c42, [0.025, 0.5, 0.025], [0.3, 0.12, -0.05]), mesh(G.torus(0.06, 0.025, Math.PI), 0xff8c42, [1, 1, 1], [0.24, -0.13, -0.05], [0, 0, Math.PI])),
+  scubatank: () => group(mesh(G.cyl, 0xffd23f, [0.12, 0.45, 0.12], [0, -0.05, -0.15]), mesh(half(), 0xffd23f, [0.12, 0.08, 0.12], [0, 0.17, -0.15]), mesh(G.cyl, 0xb8c0cf, [0.03, 0.06, 0.03], [0, 0.27, -0.15], [0, 0, 0], STEEL)),
+  shellcrown: () => group(mesh(G.torus(0.3, 0.025), 0xffe6f4, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0]),
+    ...[-1, 0, 1].map((k) => mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 12, 1, false, -Math.PI / 2, Math.PI), [0xffb3d9, 0xfff1cc, 0x9fe8ff][k + 1], [1, 1, 1], [k * 0.15, 0.04, 0.26 - Math.abs(k) * 0.05], [-Math.PI / 2 + 0.2, 0, 0])),
+    mesh(G.ball, 0xfff8ee, [0.04, 0.04, 0.04], [0, 0.1, 0.28], [0, 0, 0], { roughness: 0.1 })),
+  shellnecklace: () => group(ring(0.33, 0.012, 0xfff1cc), ...[-1, 0, 1].map((k) => mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12, 1, false, -Math.PI / 2, Math.PI), [0xffb3d9, 0x9fe8ff, 0xfff1cc][k + 1], [1, 1, 1], [k * 0.12, -0.06 - (k ? 0 : 0.04), 0.21], [-Math.PI / 2, 0, Math.PI]))),
+  mertail: () => group(...[-1, 1].map((sx) => mesh(G.cone, 0x2fd3b0, [0.16, 0.34, 0.03], [sx * 0.14, -0.52, -0.38], [0.6, 0, sx * 1.1])), mesh(G.ball, 0x2fd3b0, [0.12, 0.12, 0.1], [0, -0.56, -0.25])),
+  // ballet, bee, pop, snow, west
+  bun: () => group(mesh(G.ball, 0xff8fc8, [0.12, 0.08, 0.06], [-0.14, 0.0, 0.1], [0, 0, 0.4]), mesh(G.ball, 0xff8fc8, [0.12, 0.08, 0.06], [-0.32, -0.04, 0.1], [0, 0, -0.4]), mesh(G.ball, 0xff5c8a, [0.05, 0.05, 0.05], [-0.23, -0.02, 0.12]),
+    ...[0, 1, 2].map((k) => mesh(G.ball, 0xfff8ee, [0.03, 0.03, 0.03], [0.15 + k * 0.06, -0.04 - k * 0.04, 0.2], [0, 0, 0], { roughness: 0.1 }))),
+  antennae: () => group(...[-1, 1].map((sx) => group(mesh(G.cyl, INKC, [0.012, 0.3, 0.012], [sx * 0.12, 0.12, 0.05], [0, 0, -sx * 0.35]), mesh(G.ball, 0xffd23f, [0.055, 0.055, 0.055], [sx * 0.17, 0.27, 0.05])))),
+  beewings: () => group(...[-1, 1].flatMap((sx) => [wing(0xeefcff, sx, [0.2, 0.12, 0.02], [0.18, 0.12, -0.05], 0.6, GLASS(0x2a5560)), wing(0xeefcff, sx, [0.14, 0.08, 0.02], [0.16, -0.04, -0.05], -0.3, GLASS(0x2a5560))]),
+    mesh(G.torus(0.47, 0.05), 0xffd23f, [1, 1, 0.9], [0, -0.25, 0.36], [Math.PI / 2, 0, 0]), mesh(G.torus(0.46, 0.045), INKC, [1, 1, 0.9], [0, -0.35, 0.36], [Math.PI / 2, 0, 0])),
+  headset: () => group(mesh(G.torus(0.35, 0.02, Math.PI), INKC, [1, 1, 1], [0, 0.1, -0.36], [0, 0, 0]), mesh(G.ball, 0xff5c8a, [0.07, 0.08, 0.05], [0.35, 0.08, -0.36]),
+    mesh(G.cyl, INKC, [0.01, 0.25, 0.01], [0.26, -0.12, -0.15], [0.9, 0.5, 0.6]), mesh(G.ball, 0xff5c8a, [0.035, 0.035, 0.035], [0.12, -0.2, 0.02])),
+  domino: () => group(mesh(G.ball, 0xff3d8b, [0.33, 0.09, 0.03], [0, 0.0, 0.03]), ...[-1, 1].map((sx) => mesh(G.ball, 0x1b1b22, [0.08, 0.06, 0.02], [sx * 0.17, 0, 0.055]))),
+  pompom: () => group(mesh(half(), 0xff8fc8, [0.4, 0.26, 0.38], [0, -0.06, 0]), mesh(G.torus(0.37, 0.05), WHITE, [1, 1, 1], [0, -0.06, 0], [Math.PI / 2, 0, 0]), mesh(G.ball, WHITE, [0.15, 0.15, 0.15], [0, 0.26, 0])),
+  mittens: () => group(...[-1, 1].map((sx) => mesh(G.ball, 0xff8fc8, [0.09, 0.11, 0.06], [sx * 0.2, -0.12, 0.2]))),
+  cowgirl: () => coloredHat('cowboy')(0xff8fc8),
+  broom: () => { const g = group(mesh(G.cyl, 0xa8683a, [0.025, 0.9, 0.025], [0, 0.1, 0]), mesh(G.cone, 0xf2d28b, [0.12, 0.3, 0.12], [0, -0.45, 0], [0, 0, 0]), mesh(G.cyl, 0xb05cff, [0.05, 0.04, 0.05], [0, -0.3, 0])); g.position.set(0, -0.05, -0.15); g.rotation.z = 1.2; return g; },
+  pbandana: () => group(ring(0.33, 0.04, 0xff5c8a), mesh(G.cone, 0xff5c8a, [0.18, 0.22, 0.04], [0, -0.1, 0.2], [Math.PI + 0.25, 0, 0])),
+  sailor: () => group(mesh(G.cyl, WHITE, [0.3, 0.12, 0.3], [0, 0.0, 0]), mesh(G.cyl, 0x2f5aa8, [0.305, 0.04, 0.305], [0, -0.05, 0]), mesh(G.cyl, WHITE, [0.2, 0.03, 0.2], [0, 0.07, 0])),
+  anchorbib: () => group(mesh(G.cone, 0x2f5aa8, [0.28, 0.22, 0.03], [0, -0.04, 0.2], [Math.PI, 0, 0]), mesh(G.cone, 0xe0242e, [0.05, 0.08, 0.03], [0, -0.06, 0.23], [Math.PI, 0, 0])),
+  lifering: () => group(mesh(G.torus(0.2, 0.06), WHITE, [1, 1, 1], [0, -0.05, -0.12]), ...[0, 1, 2, 3].map((k) => mesh(G.torus(0.2, 0.062, Math.PI / 6), 0xe0242e, [1, 1, 1], [0, -0.05, -0.12], [0, 0, k * Math.PI / 2]))),
+  explorer: () => group(mesh(G.cyl, 0xd9c08a, [0.55, 0.025, 0.55], [0, -0.02, 0]), mesh(half(), 0xd9c08a, [0.32, 0.28, 0.3], [0, -0.01, 0]), mesh(G.cyl, 0x7a5a3a, [0.32, 0.05, 0.3], [0, 0.03, 0])),
+  binoculars: () => group(...[-1, 1].map((sx) => mesh(G.cyl, INKC, [0.06, 0.16, 0.06], [sx * 0.07, -0.1, 0.22], [Math.PI / 2, 0, 0])), ring(0.33, 0.01, 0x7a5a3a)),
+  satchel: () => group(mesh(G.ball, 0xa8683a, [0.2, 0.16, 0.08], [0.15, -0.3, -0.05]), mesh(G.torus(0.42, 0.02), 0x7a5a3a, [1, 1, 1], [0, 0.05, 0.1], [0.3, 0, 0.6])),
 });
 
 /** Dress a cat: outfit = { head, face, neck, back } of item ids (or null). */

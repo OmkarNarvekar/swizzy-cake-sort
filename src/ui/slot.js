@@ -42,7 +42,7 @@ export function createSlot(root, { getSave, persist, onBack }) {
     if (a.refillAt && a.count < SLOT.spins) {
       const ms = Math.max(0, a.refillAt - Date.now());
       timer.textContent = `Spins refill in ${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-    } else timer.textContent = 'Spins refill every 10 minutes';
+    } else timer.textContent = 'Spins refill every 5 minutes';
   }
 
   async function doSpin() {
