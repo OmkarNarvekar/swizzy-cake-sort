@@ -13,6 +13,7 @@ const STYLE_KEY = () => M.STYLE;
 import { createParticles } from './particles.js';
 import * as F from './flowers.js';
 import * as TW from './twists.js';
+import * as D from './decor.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
@@ -39,6 +40,16 @@ export const THEMES = {
   snow:    { name: 'Snow Day', bg: 0xcfe9ff, ground: 0xffffff, water: 0x7cc0f0, pattern: 'dots', ink: '#cfe3f7', css: 'linear-gradient(180deg,#b9dcff,#f2f9ff)', premium: true },
   golden:  { name: 'Golden Hour', bg: 0xffc46b, ground: 0xffe2a3, water: 0x4fb8e0, css: 'linear-gradient(180deg,#ffb04f,#ffe6a8)', premium: true },
   starry:  { name: 'Starry Night', bg: 0x1b1f4a, ground: 0x2a3170, water: 0x4a6cff, pattern: 'stars', ink: '#ffe9a0', css: 'linear-gradient(180deg,#141838,#2a3170)', premium: true },
+  // grassy & creative scenes (shop)
+  meadow:  { name: 'Spring Meadow', bg: 0xbfeaff, ground: 0x7fcf6a, water: 0x3fa9e0, pattern: 'blades', ink: '#5fb84f', decor: 'meadow', css: 'linear-gradient(180deg,#a8e2ff,#8fd67a)', premium: true },
+  clover:  { name: 'Clover Field', bg: 0xd6f5c8, ground: 0x6cc35a, water: 0x4fb8e0, pattern: 'clover', ink: '#4fa845', decor: 'clover', css: 'linear-gradient(180deg,#d6f5c8,#6cc35a)', premium: true },
+  fairy:   { name: 'Fairy Glade', bg: 0x2f5a46, ground: 0x3f7a4e, water: 0x5fd3c8, pattern: 'moss', ink: '#336b42', decor: 'mushrooms', css: 'linear-gradient(180deg,#24473a,#4f8a5c)', premium: true },
+  firefly: { name: 'Firefly Night', bg: 0x14233a, ground: 0x24493a, water: 0x2f5fa0, pattern: 'blades', ink: '#1d3d30', decor: 'fireflies', css: 'linear-gradient(180deg,#0f1a2e,#24493a)', premium: true },
+  lavfield:{ name: 'Lavender Fields', bg: 0xe6d9ff, ground: 0x8fbf6a, water: 0x7c9cff, pattern: 'rows', ink: '#7aa85a', decor: 'lavender', css: 'linear-gradient(180deg,#e6d9ff,#a78bdb)', premium: true },
+  swanlake:{ name: 'Swan Lake', bg: 0x9fc4e8, ground: 0x9fd48a, water: 0x2f7fc4, pattern: 'blades', ink: '#86c070', decor: 'lilypads', swans: 2, css: 'linear-gradient(180deg,#9fc4e8,#3f8fd0)', premium: true },
+  cloud:   { name: 'Cloud Kingdom', bg: 0xc9d8ff, ground: 0xf4f0ff, water: 0xffb3d4, pattern: 'clouds', ink: '#e0e8ff', decor: 'clouds', css: 'linear-gradient(180deg,#b9c8ff,#fff0fa)', premium: true },
+  icecream:{ name: 'Ice Cream Land', bg: 0xffe0ef, ground: 0xb8f0dc, water: 0x7a4a2a, pattern: 'sprinkles', ink: '#ff5c8a', decor: 'icecream', css: 'linear-gradient(180deg,#ffd0e6,#b8f0dc)', premium: true },
+  catnip:  { name: 'Catnip Garden', bg: 0xffe9c4, ground: 0x9fd47a, water: 0x4fb8e0, pattern: 'paws', ink: '#86bf64', decor: 'yarn', css: 'linear-gradient(180deg,#ffe2b0,#9fd47a)', premium: true },
   arcade:  { name: 'Arcade', bg: 0x1a0f2e, ground: 0x2b1650, water: 0xff3d8b, pattern: 'grid', ink: '#2de2e6', css: 'linear-gradient(180deg,#12081f,#2b1650)', premium: true },
 };
 const patCache = new Map();
@@ -56,6 +67,13 @@ function patternTexture(kind, ink = '#ffffff') {
   else if (kind === 'grid') { x.lineWidth = 3; x.strokeRect(0, 0, 64, 64); }
   else if (kind === 'stripes') { x.fillRect(0, 0, 64, 16); x.fillRect(0, 32, 64, 16); }
   else if (kind === 'checks') { x.globalAlpha = 0.55; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32); }
+  else if (kind === 'blades') { x.lineWidth = 2.5; x.lineCap = 'round'; [[8, 20], [22, 52], [40, 14], [54, 40], [30, 34]].forEach(([a, b], i) => { x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + 2, b - 6, a + (i % 2 ? 5 : -3), b - 11); x.moveTo(a + 3, b); x.lineTo(a + 6, b - 8); x.stroke(); }); }
+  else if (kind === 'clover') { [[18, 18], [46, 44]].forEach(([a, b]) => { for (let k = 0; k < 3; k++) { const an = k * 2.1; x.beginPath(); x.arc(a + Math.cos(an) * 4.5, b + Math.sin(an) * 4.5, 4.5, 0, Math.PI * 2); x.fill(); } }); }
+  else if (kind === 'moss') { for (let k = 0; k < 9; k++) { x.beginPath(); x.arc((k * 23) % 64, (k * 37) % 64, 3 + (k % 3) * 2, 0, Math.PI * 2); x.fill(); } }
+  else if (kind === 'rows') { x.fillRect(0, 0, 64, 10); x.fillRect(0, 32, 64, 10); }
+  else if (kind === 'clouds') { [[18, 22], [46, 48]].forEach(([a, b]) => { [[-6, 0, 7], [0, -3, 8], [7, 0, 6]].forEach(([dx, dy, r]) => { x.beginPath(); x.arc(a + dx, b + dy, r, 0, Math.PI * 2); x.fill(); }); }); }
+  else if (kind === 'sprinkles') { const cs = ['#ff5c8a', '#5fd3ff', '#ffd23f', '#b48cff', '#ffffff']; x.lineWidth = 3; x.lineCap = 'round'; for (let k = 0; k < 9; k++) { x.strokeStyle = cs[k % cs.length]; const a = (k * 23) % 60 + 2, b = (k * 41) % 60 + 2, an = k * 1.3; x.beginPath(); x.moveTo(a, b); x.lineTo(a + Math.cos(an) * 6, b + Math.sin(an) * 6); x.stroke(); } }
+  else if (kind === 'paws') { [[20, 24, 0.3], [46, 50, -0.4]].forEach(([a, b, r]) => { x.save(); x.translate(a, b); x.rotate(r); x.beginPath(); x.ellipse(0, 3, 5, 4, 0, 0, Math.PI * 2); x.fill(); [[-6, -4], [-2, -7], [2, -7], [6, -4]].forEach(([dx, dy]) => { x.beginPath(); x.arc(dx, dy, 2, 0, Math.PI * 2); x.fill(); }); x.restore(); }); }
   else if (kind === 'veins') { x.lineWidth = 2; x.beginPath(); x.moveTo(0, 20); x.bezierCurveTo(20, 10, 30, 40, 64, 30); x.moveTo(10, 64); x.bezierCurveTo(20, 44, 44, 60, 60, 40); x.stroke(); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24);
@@ -280,6 +298,11 @@ export class ThreeView {
     gm.map = th.pattern === 'gingham' ? (this.gingham ||= ginghamTexture()) : th.pattern ? patternTexture(th.pattern, th.ink) : null;
     gm.needsUpdate = true;
     this.water.material.color.setHex(th.water);
+    // scene decor (tall grass, mushrooms, fireflies...): only the current scene's is shown
+    if (this.decor) this.decor.visible = false;
+    this.decor = D.decor(th.decor, { bw: BW, bd: BD, stream: STREAM_Z, tray: TRAY_Z }, GROUND_Y);
+    if (this.decor) { if (!this.decor.parent) this.scene.add(this.decor); this.decor.visible = this.mode !== 'dress'; }
+    this.themeSwans = th.swans || 1;
     const bank = new THREE.Color(th.water).multiplyScalar(0.62);
     for (const b of this.banks) b.material.color.copy(bank);
     document.body.style.background = th.css;
@@ -598,6 +621,7 @@ export class ThreeView {
   setMode(mode, who) {
     this.mode = mode;
     this.outdoor?.forEach((o) => { o.visible = mode !== 'dress'; });
+    if (this.decor) this.decor.visible = mode !== 'dress';
     if (mode !== 'dress' && this.flowersWild) { this.flowersWild.visible = !this.potted; this.flowersPots.visible = !!this.potted; }
     if (this.dressSet) this.dressSet.visible = mode === 'dress';
     if (mode === 'dress') return this.enterDress(who || 'pixie');
@@ -1557,6 +1581,7 @@ export class ThreeView {
   /** Feed cats, swans and the pointer to the flower sway shader; flutter butterflies about. */
   updateFlora(dt, t) {
     F.FLORA.uTime.value = t;
+    if (this.decor?.visible) this.decor.userData.animate?.(t);
     const push = F.FLORA.uPush.value; let n = 0;
     const add = (x, z, r, w) => { if (n < push.length) push[n++].set(x, z, r, w); };
     const v = new THREE.Vector3();
@@ -1605,7 +1630,7 @@ export class ThreeView {
     this.updateCats(dt);
     this.cats.forEach((c) => animateOutfit(c, t));
     this.idleCat(dt);
-    if ((this.swanTimer -= dt) <= 0) { this.swanTimer = 14 + Math.random() * 10; this.ambientSwans(); }
+    if ((this.swanTimer -= dt) <= 0) { this.swanTimer = (14 + Math.random() * 10) / (this.themeSwans || 1); this.ambientSwans(); }
     if (this.showcase?.visible) {
       this.showCake.rotation.y += dt * 0.4;
       this.floaters.forEach((sl, i) => {

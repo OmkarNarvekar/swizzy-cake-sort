@@ -58,7 +58,6 @@ ui.append(hud.el);
 const menu = createMenu(ui, {
   getSave: () => save,
   onPlay: () => startRun('endless'),
-  onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
   onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn, onDress: () => show('dress') }),

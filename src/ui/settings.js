@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { sfx } from '../core/audio.js';
 import { confirmPanel } from './panels.js';
 import { THEMES } from '../view/three/ThreeView.js';
+import { SCENE_PRICES } from '../content/cosmetics.js';
 
 export const STYLES = [
   { id: 'cel3d', name: 'Cel 3D', ready: true },
@@ -28,8 +29,30 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     onclick: () => { if (!st.ready || s().style === st.id) return; s().style = st.id; apply(); sfx.play('button'); setTimeout(() => location.reload(), 250); },
   }, st.name, st.ready ? null : h('small', {}, 'soon')));
 
-  const themeIds = Object.keys(THEMES);
-  const themeBtns = themeIds.map((id) => h('button', { class: 'seg swatch', style: `background:${THEMES[id].css}`, onclick: () => { s().theme = id; apply(); sfx.play('button'); } }, THEMES[id].name));
+  // Scene: one button showing the current scene; opens a scrollable picker of every scene
+  const sceneSw = h('span', { class: 'scene-sw' }), sceneName = h('span', { class: 'scene-nm' });
+  const sceneBtn = h('button', { class: 'scene-btn', onclick: () => { sfx.play('button'); openPicker(); } }, sceneSw, sceneName, h('span', { class: 'scene-go' }, 'Change ›'));
+  function openPicker() {
+    const owned = getSave().cosmetics?.owned || {};
+    const note = h('div', { class: 'sp-note' });
+    const ids = Object.keys(THEMES).sort((a, b) => {
+      const oa = !THEMES[a].premium || owned['scene:' + a], ob = !THEMES[b].premium || owned['scene:' + b];
+      return (ob ? 1 : 0) - (oa ? 1 : 0) || (SCENE_PRICES[a] || 0) - (SCENE_PRICES[b] || 0);
+    });
+    const grid = h('div', { class: 'sp-grid' }, ...ids.map((id) => {
+      const th = THEMES[id], have = !th.premium || owned['scene:' + id], on = s().theme === id;
+      return h('button', { class: 'sp-card' + (on ? ' on' : '') + (have ? '' : ' locked'), onclick: () => {
+        if (!have) { sfx.play('clear'); note.textContent = `${th.name} is in the Shop → World → Scenes`; return; }
+        s().theme = id; apply(); sfx.play('whee'); close();
+      } }, h('span', { class: 'sp-art', style: `background:${th.css}` }, have ? (on ? '✓' : '') : '🔒'), h('span', { class: 'sp-nm' }, th.name), have ? null : h('small', {}, '🪙 ' + (SCENE_PRICES[id] || 0).toLocaleString()));
+    }));
+    const wrap = h('div', { class: 'scene-picker' }, h('div', { class: 'sp-sheet' },
+      h('div', { class: 'sp-head' }, h('h3', {}, 'Choose a scene'), h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => { sfx.play('button'); close(); } }, '✕')),
+      note, grid));
+    wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(); });
+    function close() { wrap.remove(); }
+    el.append(wrap);
+  }
 
   // trapdoor in the floorboards: tap 3 times
   const door = h('div', { class: 'floor-door', 'aria-hidden': 'true' }, h('span', { class: 'ring' }));
@@ -57,7 +80,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
       h('div', { class: 'set-label' }, 'Art style'),
       h('div', { class: 'segs' }, ...styleBtns),
       h('div', { class: 'set-label' }, 'Scene'),
-      h('div', { class: 'segs wrap' }, ...themeBtns),
+      sceneBtn,
       sound.el,
       h('div', { class: 'set-row' }, h('div', {}, 'Volume'), vol),
       motion.el,
@@ -83,8 +106,8 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     motion.sw.classList.toggle('on', st.reduceMotion);
     vol.value = Math.round(st.volume * 100);
     styleBtns.forEach((b, i) => b.classList.toggle('on', STYLES[i].id === st.style));
-    const owned = getSave().cosmetics?.owned || {};
-    themeBtns.forEach((b, i) => { b.classList.toggle('on', themeIds[i] === st.theme); b.style.display = !THEMES[themeIds[i]].premium || owned['scene:' + themeIds[i]] ? '' : 'none'; });
+    const th = THEMES[st.theme] || THEMES.sunset;
+    sceneSw.style.background = th.css; sceneName.textContent = th.name;
     onChange(st);
     if (save) persist();
   }

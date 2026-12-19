@@ -117,8 +117,9 @@ const MIX = ['lily', 'orchid', 'tulip', 'lily', 'orchid', 'hydrangea', 'gardenia
 export const FLORA = { uTime: { value: 0 }, uPush: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) } };
 const swayCache = new Map();
 function swayMat(base) {
+  if (base.userData.flora) return base;
   if (swayCache.has(base)) return swayCache.get(base);
-  const m = base.clone();
+  const m = base.clone(); m.userData.flora = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = FLORA.uTime; sh.uniforms.uPush = FLORA.uPush;
     sh.vertexShader = 'uniform float uTime;\nuniform vec4 uPush[8];\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>

@@ -150,6 +150,6 @@ export const BOARDS = [
 ];
 
 // Scenes: the first five are free; the rest are bought in the shop.
-export const SCENE_PRICES = { candy: 1200, lagoon: 1200, sakura: 1500, autumn: 1500, snow: 1800, golden: 2000, starry: 2500, arcade: 3000 };
+export const SCENE_PRICES = { meadow: 1500, clover: 1500, fairy: 2200, firefly: 2500, lavfield: 2000, swanlake: 2800, cloud: 2600, icecream: 3000, catnip: 2400, candy: 1200, lagoon: 1200, sakura: 1500, autumn: 1500, snow: 1800, golden: 2000, starry: 2500, arcade: 3000 };
 
 export const cosmeticDefaults = () => ({ owned: {}, oreo: { body: null, head: null, face: null, neck: null, back: null }, pixie: { body: null, head: null, face: null, neck: null, back: null }, plate: 'cream', board: 'wood' });
