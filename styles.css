@@ -314,3 +314,16 @@ body.comic .dr-item, body.comic .dr-slot, body.comic .dr-act, body.comic .dr-who
 .dress-btn { width: 100%; margin: 6px 0 4px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--pink); color: #fff; font: 900 18px var(--font); padding: 12px; border-radius: 16px; box-shadow: 0 4px 0 #c22a68; }
 .dress-btn small { font: 800 12px var(--font); opacity: .85; }
 .screen.dressroom { padding: 0; align-items: stretch; }
+.shop-subs { overflow-x: auto; scrollbar-width: none; }
+.shop-subs::-webkit-scrollbar { display: none; }
+.shop-subs .ssub { flex: 0 0 auto; padding: 6px 12px; }
+.cos-tile .pair { display: flex; gap: 0; }
+.cos-tile .thumb.half { width: 46px; height: 76px; object-fit: cover; border-radius: 10px; }
+.cos-tile .art:has(.pair) { height: 76px; }
+.dr-slots { overflow-x: auto; scrollbar-width: none; }
+.dr-slots::-webkit-scrollbar { display: none; }
+.dr-slot { flex: 1 0 auto; padding: 7px 10px; }
+.dr-cat { padding: 8px 14px; }
+.dr-item.pairitem { flex-basis: 104px; }
+.dr-item .art.pair { width: 96px; display: flex; gap: 2px; justify-content: center; }
+.dr-item .thumb.half { width: 46px; height: 70px; object-fit: cover; }

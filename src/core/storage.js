@@ -15,7 +15,7 @@ export function defaultSave() {
     slot: { used: 0, windowStart: 0 },
     stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
     history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }
-    cosmetics: { owned: {}, oreo: { head: null, face: null, neck: null, back: null }, pixie: { head: null, face: null, neck: null, back: null }, plate: 'cream' },
+    cosmetics: { owned: {}, oreo: { body: null, head: null, face: null, neck: null, back: null }, pixie: { body: null, head: null, face: null, neck: null, back: null }, plate: 'cream', board: 'wood' },
   };
 }
 

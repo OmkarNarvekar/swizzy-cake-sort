@@ -265,6 +265,119 @@ Object.assign(BUILD, {
   satchel: () => group(mesh(G.ball, 0xa8683a, [0.2, 0.16, 0.08], [0.15, -0.3, -0.05]), mesh(G.torus(0.42, 0.02), 0x7a5a3a, [1, 1, 1], [0, 0.05, 0.1], [0.3, 0, 0.6])),
 });
 
+
+// ---------- round 4: full-body suits (anchor = the cat's rig, so coordinates are body coordinates) ----------
+const patCanvas = new Map();
+function patTex(kind, bg, ink) {
+  const key = kind + bg + ink;
+  if (patCanvas.has(key)) return patCanvas.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+  x.fillStyle = hex(bg); x.fillRect(0, 0, 64, 64); x.fillStyle = hex(ink); x.strokeStyle = hex(ink);
+  if (kind === 'stripes') { x.fillRect(0, 0, 64, 14); x.fillRect(0, 32, 64, 14); }
+  else if (kind === 'vstripes') { x.fillRect(0, 0, 14, 64); x.fillRect(32, 0, 14, 64); }
+  else if (kind === 'dots') { for (const [a, b] of [[16, 16], [48, 48], [48, 16], [16, 48]]) { x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill(); } }
+  else if (kind === 'spots') { for (const [a, b, r] of [[18, 20, 12], [50, 46, 9], [46, 10, 5]]) { x.beginPath(); x.ellipse(a, b, r, r * 0.8, 0.5, 0, 7); x.fill(); } }
+  else if (kind === 'stars' || kind === 'hearts' || kind === 'flowers') { x.font = '20px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const g = { stars: '★', hearts: '♥', flowers: '✿' }[kind]; x.fillText(g, 16, 16); x.fillText(g, 48, 48); }
+  else if (kind === 'scales') { x.lineWidth = 3; for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) { x.beginPath(); x.arc(k * 24 + (r % 2) * 12, r * 18 + 10, 11, 0, Math.PI); x.stroke(); } }
+  else if (kind === 'checks') { x.globalAlpha = 0.5; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32); }
+  else if (kind === 'rainbow') { [0xff8fb1, 0xffd23f, 0x8fe3c0, 0x8fc8ff, 0xc59bff].forEach((cc, k) => { x.fillStyle = hex(cc); x.fillRect(0, k * 13, 64, 13); }); }
+  else if (kind === 'wrap') { x.lineWidth = 5; for (let k = -2; k < 5; k++) { x.beginPath(); x.moveTo(0, k * 18); x.lineTo(64, k * 18 + 22); x.stroke(); } }
+  else if (kind === 'knit') { x.lineWidth = 2; for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) { x.beginPath(); x.moveTo(k * 8, r * 8); x.lineTo(k * 8 + 4, r * 8 + 6); x.lineTo(k * 8 + 8, r * 8); x.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 3);
+  patCanvas.set(key, t); return t;
+}
+const patMat = (color, pattern, ink) => { if (!pattern) return toon(color); const m = toon(color).clone(); m.color.set(0xffffff); m.map = patTex(pattern, color, ink ?? 0xffffff); return m; };
+const shellGeo = new THREE.SphereGeometry(1, 28, 20);
+/** A snug suit over the body and back legs; o = { color, pattern, ink, belly, bellyPattern, bellyInk, legs } */
+function suit(o, ...extras) {
+  const m = patMat(o.color, o.pattern, o.ink);
+  const body = new THREE.Mesh(shellGeo, m); body.scale.set(0.535, 0.585, 0.53); body.position.set(0, 0.5, 0); body.castShadow = true;
+  const kids = [body];
+  if (o.legs !== false) for (const sx of [-1, 1]) { const l = new THREE.Mesh(shellGeo, m); l.scale.set(0.22, 0.18, 0.26); l.position.set(sx * 0.32, 0.12, 0.12); l.castShadow = true; kids.push(l); }
+  if (o.belly != null) { const b = new THREE.Mesh(shellGeo, patMat(o.belly, o.bellyPattern, o.bellyInk)); b.scale.set(0.3, 0.37, 0.12); b.position.set(0, 0.5, 0.45); kids.push(b); }
+  return group(...kids, ...extras);
+}
+/** A dress: bodice suit + flared skirt with a trim. */
+function gown(o, ...extras) {
+  const skirtMat = patMat(o.skirt ?? o.color, o.skirtPattern ?? o.pattern, o.ink);
+  const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.82, 0.56, 32, 1, true), skirtMat.clone()); sk.material.side = THREE.DoubleSide; sk.position.set(0, 0.27, 0.04); sk.castShadow = true;
+  const hem = mesh(G.torus(0.82, 0.04), o.trim ?? 0xffffff, [1, 1, 1], [0, 0.0, 0.04], [Math.PI / 2, 0, 0], o.trimOpts);
+  const waist = mesh(G.torus(0.5, 0.035), o.trim ?? 0xffffff, [1, 1, 1], [0, 0.55, 0.02], [Math.PI / 2, 0, 0], o.trimOpts);
+  return group(suit({ ...o, legs: false }), sk, hem, waist, ...extras);
+}
+const buttons = (n, color, z = 0.52, y0 = 0.72, step = 0.13, opts = GOLD) => Array.from({ length: n }, (_, k) => mesh(G.ball, color, [0.03, 0.03, 0.02], [0, y0 - k * step, z], [0, 0, 0], opts));
+const belt = (color, buckle = 0xffc93c, y = 0.36) => [mesh(G.torus(0.52, 0.045), color, [1, 1, 0.97], [0, y, 0.02], [Math.PI / 2, 0, 0]), mesh(G.cyl, buckle, [0.07, 0.02, 0.06], [0, y, 0.55], [Math.PI / 2, 0, 0], GOLD)];
+const trimRing = (y, r, color, t = 0.05) => mesh(G.torus(r, t), color, [1, 1, 0.97], [0, y, 0.02], [Math.PI / 2, 0, 0]);
+const spikes = (color, n = 5) => Array.from({ length: n }, (_, k) => mesh(G.cone, color, [0.07, 0.14, 0.05], [0, 0.95 - k * 0.17, -0.42 + k * 0.02 - Math.max(0, k - 2) * 0.02], [-0.5 - k * 0.15, 0, 0]));
+const shirtFront = (color = 0xffffff) => mesh(G.cone, color, [0.17, 0.42, 0.05], [0, 0.66, 0.5], [Math.PI, 0, 0]);
+const pompoms = (color) => [-1, 1].map((sx) => mesh(G.ball, color, [0.14, 0.12, 0.14], [sx * 0.2, 0.12, 0.42]));
+const grassSkirt = (color) => Array.from({ length: 18 }, (_, k) => { const a = k / 18 * Math.PI * 2; return mesh(G.cone, k % 3 ? color : 0x5fd68a, [0.05, 0.4, 0.03], [Math.cos(a) * 0.55, 0.18, Math.sin(a) * 0.5 + 0.03], [Math.PI + Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25]); });
+const tutuRing = (color) => Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return mesh(G.cone, k % 2 ? color : 0xffffff, [0.12, 0.16, 0.05], [Math.cos(a) * 0.58, 0.32, Math.sin(a) * 0.55], [Math.PI / 2 + 0.6, 0, -a + Math.PI / 2], { side: THREE.DoubleSide }); });
+
+Object.assign(BUILD, {
+  // ----- Pixie · body -----
+  gown_pink: () => gown({ color: 0xff8fc8, pattern: 'dots', ink: 0xffd6ea, trim: 0xffc93c, trimOpts: GOLD }, ...buttons(3, 0xffc93c, 0.52, 0.8, 0.1)),
+  gown_ice: () => gown({ color: 0x9fe8ff, pattern: 'stars', ink: 0xffffff, trim: 0xffffff }),
+  wedding: () => gown({ color: 0xfffaf4, pattern: 'hearts', ink: 0xffeef2, trim: 0xfff0f6 }, mesh(G.ball, 0xff8fb1, [0.08, 0.08, 0.05], [0.15, 0.72, 0.5]), mesh(G.ball, 0xffffff, [0.06, 0.06, 0.04], [0.08, 0.76, 0.52])),
+  ballet: () => suit({ color: 0xffb3d9 }, ...tutuRing(0xff8fc8)),
+  mermaidsuit: () => suit({ color: 0x2fd3b0, pattern: 'scales', ink: 0x1ba38a }, ...[-1, 1].map((sx) => mesh(G.cone, 0x2fd3b0, [0.2, 0.36, 0.03], [sx * 0.16, 0.12, -0.6], [0.9, 0, sx * 1.1])), mesh(G.ball, 0xb58bff, [0.12, 0.1, 0.06], [-0.12, 0.8, 0.48]), mesh(G.ball, 0xb58bff, [0.12, 0.1, 0.06], [0.12, 0.8, 0.48])),
+  bunnysuit: () => suit({ color: 0xffffff, belly: 0xffd6ea }, mesh(G.ball, 0xffffff, [0.14, 0.14, 0.14], [0, 0.3, -0.55])),
+  strawdress: () => gown({ color: 0xff3b5c, pattern: 'dots', ink: 0xffe14a, trim: 0x3bb273 }, ...[0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * Math.PI * 2; return mesh(G.ball, 0x3bb273, [0.12, 0.03, 0.07], [Math.cos(a) * 0.36, 0.95, Math.sin(a) * 0.3], [0, -a, 0.3]); })),
+  sunflower: () => gown({ color: 0xffd23f, skirt: 0xffc21a, trim: 0x8a5a2a }, ...Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2; return mesh(G.ball, 0xffe14a, [0.1, 0.04, 0.06], [Math.cos(a) * 0.4, 0.95, Math.sin(a) * 0.34], [0, -a, 0.4]); })),
+  pjstars: () => suit({ color: 0xb8a3ff, pattern: 'stars', ink: 0xfff1a8 }, ...buttons(4, 0xffffff, 0.53, 0.82, 0.13, {})),
+  raincoat: () => suit({ color: 0xffd23f }, ...buttons(4, 0x2a2a33, 0.53, 0.82, 0.13, {}), trimRing(0.95, 0.38, 0xffd23f, 0.07)),
+  ladybug: () => suit({ color: 0xe0242e, pattern: 'spots', ink: 0x1b1b22, belly: 0x1b1b22 }),
+  beesuit: () => suit({ color: 0xffd23f, pattern: 'stripes', ink: 0x2a2a33 }, mesh(G.cone, 0x2a2a33, [0.06, 0.12, 0.06], [0, 0.4, -0.6], [-Math.PI / 2, 0, 0])),
+  kimono: () => suit({ color: 0xff8fb1, pattern: 'flowers', ink: 0xffffff }, mesh(G.torus(0.54, 0.08), 0x8a5cf6, [1, 1, 0.97], [0, 0.46, 0.02], [Math.PI / 2, 0, 0]), mesh(G.ball, 0x8a5cf6, [0.14, 0.1, 0.06], [0, 0.46, -0.55])),
+  hula: () => suit({ color: 0xff8c6a, legs: false }, ...grassSkirt(0x9bd65f)),
+  unicornsuit: () => suit({ color: 0xffffff, belly: 0xffffff, bellyPattern: 'rainbow' }, ...[0, 1, 2, 3].map((k) => mesh(G.ball, [0xff8fb1, 0xffd23f, 0x8fe3c0, 0xc59bff][k], [0.07, 0.07, 0.07], [0, 0.95 - k * 0.15, -0.46 + k * 0.03]))),
+  witchdress: () => gown({ color: 0x6b3fa0, pattern: 'stars', ink: 0xffd23f, trim: 0x8fe3c0 }),
+  fairydress: () => gown({ color: 0x8fe3c0, skirt: 0xb8f5dd, trim: 0xffb3d9 }, ...Array.from({ length: 12 }, (_, k) => { const a = k / 12 * Math.PI * 2; return mesh(G.cone, k % 2 ? 0x8fe3c0 : 0xffb3d9, [0.12, 0.16, 0.03], [Math.cos(a) * 0.8, -0.03, Math.sin(a) * 0.8 + 0.04], [Math.PI, -a, 0]); })),
+  sweaterheart: () => suit({ color: 0xff6f91, pattern: 'hearts', ink: 0xffffff }, trimRing(0.92, 0.38, 0xff6f91, 0.08), trimRing(0.12, 0.5, 0xff6f91, 0.06)),
+  cheer: () => suit({ color: 0xff5c8a, pattern: 'stripes', ink: 0xffffff, legs: false }, mesh(new THREE.CylinderGeometry(0.5, 0.66, 0.3, 24, 1, true), 0xff5c8a, [1, 1, 1], [0, 0.28, 0.03], [0, 0, 0], { side: THREE.DoubleSide }), ...pompoms(0xffd23f)),
+  snowsuit: () => suit({ color: 0xc59bff, pattern: 'dots', ink: 0xffffff }, trimRing(0.95, 0.38, 0xffffff, 0.09), ...buttons(3, 0xffffff, 0.53, 0.75, 0.15, {})),
+  mrsclaus: () => gown({ color: 0xe0242e, trim: 0xffffff }, trimRing(0.95, 0.38, 0xffffff, 0.07), ...belt(0x1b1b22, 0xffc93c, 0.57)),
+  pastrosuit: () => suit({ color: 0xffffff }, mesh(G.ball, 0xff8fc8, [0.22, 0.18, 0.05], [0, 0.6, 0.5]), ...[0xff5c8a, 0x5fd3ff, 0xffd23f].map((c, k) => mesh(G.ball, c, [0.03, 0.03, 0.02], [-0.08 + k * 0.08, 0.6, 0.55], [0, 0, 0], { emissive: c, emissiveIntensity: 0.6 })), ...belt(0xff8fc8, 0xb8c0cf)),
+  dinosuit: () => suit({ color: 0xff8fc8, belly: 0xffe6f0 }, ...spikes(0xc59bff)),
+  pumpkin: () => suit({ color: 0xff8c1a, pattern: 'vstripes', ink: 0xe86f00 }, mesh(G.cyl, 0x3bb273, [0.08, 0.1, 0.08], [0, 1.0, -0.1])),
+  sailordress: () => suit({ color: 0xffffff, legs: false }, mesh(new THREE.CylinderGeometry(0.5, 0.7, 0.36, 24, 1, true), 0x2f5aa8, [1, 1, 1], [0, 0.25, 0.03], [0, 0, 0], { side: THREE.DoubleSide }), mesh(G.cone, 0x2f5aa8, [0.36, 0.2, 0.04], [0, 0.86, -0.42], [-0.3, 0, Math.PI]), mesh(G.ball, 0xe0242e, [0.08, 0.06, 0.05], [0, 0.82, 0.48])),
+  // ----- Oreo · body -----
+  tux: () => suit({ color: 0x23254a }, shirtFront(), mesh(G.cone, 0xe0242e, [0.07, 0.1, 0.04], [-0.07, 0.86, 0.5], [0, 0, Math.PI / 2]), mesh(G.cone, 0xe0242e, [0.07, 0.1, 0.04], [0.07, 0.86, 0.5], [0, 0, -Math.PI / 2]), ...buttons(3, 0x1b1b22, 0.535, 0.72, 0.12, {})),
+  groom: () => suit({ color: 0xd8dbe6 }, shirtFront(), mesh(G.ball, 0xff8fb1, [0.06, 0.06, 0.04], [0.26, 0.74, 0.43]), mesh(G.cone, 0xffffff, [0.06, 0.09, 0.04], [-0.06, 0.86, 0.5], [0, 0, Math.PI / 2]), mesh(G.cone, 0xffffff, [0.06, 0.09, 0.04], [0.06, 0.86, 0.5], [0, 0, -Math.PI / 2])),
+  knightarmor: () => { const st = { metalness: 0.55, roughness: 0.3 }; return group(suit({ color: 0xb8c0cf }), mesh(G.ball, 0xd0d6e2, [0.4, 0.42, 0.2], [0, 0.55, 0.4], [0, 0, 0], st), ...[-1, 1].map((sx) => mesh(G.ball, 0xd0d6e2, [0.2, 0.12, 0.22], [sx * 0.42, 0.82, 0.05], [0, 0, sx * 0.4], st)), mesh(G.cyl, 0xe0242e, [0.05, 0.02, 0.05], [0, 0.6, 0.6], [Math.PI / 2, 0, 0])); },
+  spacesuit: () => suit({ color: 0xffffff }, mesh(G.ball, 0x9aa3b5, [0.22, 0.18, 0.05], [0, 0.6, 0.5]), ...[0x3a7bff, 0xe0242e, 0x2fae6a].map((c, k) => mesh(G.ball, c, [0.03, 0.03, 0.02], [-0.08 + k * 0.08, 0.6, 0.55], [0, 0, 0], { emissive: c, emissiveIntensity: 0.6 })), ...belt(0x3a7bff, 0xb8c0cf)),
+  piratecoat: () => suit({ color: 0xb22234 }, shirtFront(0xfff6e8), ...belt(0x3a2a1a), ...[-1, 1].flatMap((sx) => buttons(3, 0xffc93c, 0.5, 0.8, 0.14).map((b) => { b.position.x = sx * 0.16; return b; }))),
+  santasuit: () => suit({ color: 0xe0242e }, trimRing(0.95, 0.38, 0xffffff, 0.08), trimRing(0.06, 0.5, 0xffffff, 0.06), ...belt(0x1b1b22), ...buttons(2, 0xffffff, 0.535, 0.72, 0.18, {})),
+  dinosuitg: () => suit({ color: 0x5fbf5a, belly: 0xffe58a }, ...spikes(0xff8c42)),
+  sharksuit: () => suit({ color: 0x6f8fb0, belly: 0xffffff }, mesh(G.cone, 0x6f8fb0, [0.08, 0.3, 0.2], [0, 1.0, -0.3], [-0.5, 0, 0])),
+  tigersuit: () => suit({ color: 0xff9a2e, pattern: 'stripes', ink: 0x2a1c14, belly: 0xfff1dc }),
+  penguin: () => suit({ color: 0x1b1b22, belly: 0xffffff }, ...[-1, 1].map((sx) => mesh(G.ball, 0xff9f1c, [0.13, 0.04, 0.2], [sx * 0.2, 0.0, 0.42]))),
+  cowsuit: () => suit({ color: 0xffffff, pattern: 'spots', ink: 0x1b1b22, belly: 0xffc3d2 }),
+  jersey: () => suit({ color: 0x2f6fe0, pattern: 'stripes', ink: 0xffffff }, mesh(G.cyl, 0xffd23f, [0.1, 0.02, 0.1], [0, 0.62, 0.52], [Math.PI / 2, 0, 0])),
+  karate: () => suit({ color: 0xffffff }, mesh(G.cone, 0xe9e9ef, [0.22, 0.4, 0.04], [0, 0.66, 0.5], [Math.PI, 0, 0]), ...belt(0x1b1b22, 0x1b1b22, 0.38), ...[-1, 1].map((sx) => mesh(G.cyl, 0x1b1b22, [0.03, 0.22, 0.02], [sx * 0.07, 0.25, 0.53], [0, 0, sx * 0.3]))),
+  chefcoat: () => suit({ color: 0xffffff }, ...[-1, 1].flatMap((sx) => buttons(3, 0x2a2a33, 0.51, 0.78, 0.15, {}).map((b) => { b.position.x = sx * 0.13; return b; })), trimRing(0.95, 0.38, 0xffffff, 0.08)),
+  doctor: () => suit({ color: 0xf4f8ff }, shirtFront(0x8fd3ff), mesh(G.torus(0.22, 0.018, Math.PI), 0x2a2a33, [1, 1, 1], [0, 0.66, 0.52], [0, 0, Math.PI]), mesh(G.cyl, 0xb8c0cf, [0.05, 0.02, 0.05], [0, 0.44, 0.56], [Math.PI / 2, 0, 0], { metalness: 0.6 })),
+  superhero: () => suit({ color: 0x2f6fe0 }, mesh(star5, 0xe0242e, [0.15, 0.02, 0.15], [0, 0.62, 0.53], [Math.PI / 2, 0, 0]), ...belt(0xffd23f, 0xe0242e)),
+  pjstripes: () => suit({ color: 0x5fa8ff, pattern: 'stripes', ink: 0xffffff }, ...buttons(4, 0xffffff, 0.535, 0.82, 0.13, {})),
+  raincoatb: () => suit({ color: 0x2f6fe0 }, ...buttons(4, 0xffd23f, 0.535, 0.82, 0.13, {}), trimRing(0.95, 0.38, 0x2f6fe0, 0.07)),
+  overalls: () => group(suit({ color: 0xfff1dc }), mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), 0x3d6fb5, [0.55, 0.6, 0.55], [0, 0.5, 0]), mesh(G.ball, 0x3d6fb5, [0.24, 0.2, 0.08], [0, 0.55, 0.47]),
+    ...[-1, 1].map((sx) => mesh(G.cyl, 0x3d6fb5, [0.04, 0.5, 0.02], [sx * 0.16, 0.78, 0.47], [-0.2, 0, 0])), ...[-1, 1].map((sx) => mesh(G.ball, 0xffc93c, [0.03, 0.03, 0.02], [sx * 0.16, 0.6, 0.55], [0, 0, 0], GOLD))),
+  hoodie: () => suit({ color: 0x9aa3b5 }, mesh(G.ball, 0x8a93a5, [0.26, 0.13, 0.06], [0, 0.38, 0.5]), ...[-1, 1].map((sx) => mesh(G.cyl, 0xffffff, [0.012, 0.2, 0.012], [sx * 0.06, 0.82, 0.52])), trimRing(0.98, 0.36, 0x8a93a5, 0.09)),
+  lederhosen: () => group(suit({ color: 0xffffff }), mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45), 0x7a4a24, [0.56, 0.6, 0.56], [0, 0.5, 0]),
+    ...[-1, 1].map((sx) => mesh(G.cyl, 0x7a4a24, [0.04, 0.55, 0.02], [sx * 0.15, 0.76, 0.48], [-0.2, 0, 0])), mesh(G.cyl, 0x7a4a24, [0.3, 0.05, 0.02], [0, 0.82, 0.5])),
+  scubasuit: () => suit({ color: 0x1e2a44, pattern: 'vstripes', ink: 0xffd23f }),
+  vampire: () => suit({ color: 0x1b1b22 }, mesh(G.cone, 0xb3122e, [0.2, 0.42, 0.05], [0, 0.66, 0.5], [Math.PI, 0, 0]), mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.3, 20, 1, true, Math.PI * 0.75, Math.PI * 1.5), 0x6b1030, [1, 1, 1], [0, 1.02, -0.04], [0, 0, 0], { side: THREE.DoubleSide }), ...buttons(3, 0xffc93c, 0.53, 0.72, 0.12)),
+  mummy: () => suit({ color: 0xf2e6cc, pattern: 'wrap', ink: 0xd9c8a3 }),
+  prince: () => suit({ color: 0x2f4fb5 }, mesh(G.cyl, 0xffc93c, [0.06, 0.95, 0.02], [0, 0.55, 0.47], [0, 0, 0.75], GOLD), ...[-1, 1].map((sx) => mesh(G.ball, 0xffc93c, [0.17, 0.06, 0.17], [sx * 0.42, 0.86, 0.05], [0, 0, sx * 0.35], GOLD)), ...buttons(3, 0xffc93c, 0.53, 0.72, 0.12)),
+  hawaiian: () => suit({ color: 0x2fd3b0, pattern: 'flowers', ink: 0xffe14a }, ...buttons(3, 0xffffff, 0.535, 0.75, 0.14, {})),
+  // extra heads for couples
+  veil: () => group(mesh(G.torus(0.3, 0.03), 0xfffaf4, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0]), ...[0, 1, 2, 3, 4].map((k) => { const a = k / 5 * Math.PI * 2; return mesh(G.ball, 0xffffff, [0.05, 0.05, 0.05], [Math.cos(a) * 0.3, 0.02, Math.sin(a) * 0.3]); }),
+    mesh(new THREE.CylinderGeometry(0.28, 0.55, 1.0, 20, 1, true, Math.PI * 0.6, Math.PI * 0.8), 0xffffff, [1, 1, 1], [0, -0.48, -0.08], [0, 0, 0], { transparent: true, opacity: 0.45, side: THREE.DoubleSide })),
+  psanta: () => group(mesh(G.cone, 0xe0242e, [0.26, 0.45, 0.26], [0.04, 0.2, 0], [0, 0, -0.35]), mesh(G.torus(0.28, 0.06), 0xffffff, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0]), mesh(G.ball, 0xffffff, [0.07, 0.07, 0.07], [0.18, 0.38, 0]), mesh(G.ball, 0x3bb273, [0.05, 0.04, 0.03], [-0.15, 0.04, 0.24]), mesh(G.ball, 0xe0242e, [0.025, 0.025, 0.02], [-0.12, 0.05, 0.27])),
+});
+
 /** Dress a cat: outfit = { head, face, neck, back } of item ids (or null). */
 export function dressCat(cat, outfit = {}) {
   const slot = cat.userData.slot;
