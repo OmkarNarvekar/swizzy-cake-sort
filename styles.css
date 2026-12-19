@@ -410,6 +410,6 @@ body.comic .dr-mood .mood, body.comic .dr-mood button { border: 2px solid var(--
 .btn.mega { padding: 14px 18px; font-size: 28px; border-radius: 24px; box-shadow: 0 6px 0 #c61f63, 0 10px 24px rgba(255,61,139,.4); }
 .menu .stack { gap: 10px; }
 .menu .row4 { display: flex; gap: 6px; }
-.menu .row4 .btn { flex: 1; padding: 7px 2px; font-size: 12px; }
+.menu .row4 .btn { flex: 1; padding: 10px 2px; font-size: 12px; }
 .menu .row4 .btn > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.menu .row4 .emo { font-size: 20px; line-height: 22px; }
+.menu .row4 .emo { font-size: 26px; line-height: 30px; }

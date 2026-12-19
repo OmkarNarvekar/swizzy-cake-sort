@@ -42,6 +42,10 @@ const UI = {
   play: S(`<path d="M15 9 L39 24 L15 39 Z" fill="#fff" stroke="none"/>`),
   cake: S(`<path d="M8 22 L40 22 L40 38 Q24 42 8 38 Z" fill="#ffe0a8"/><path d="M8 22 Q24 26 40 22 L40 28 Q36 32 33 28 Q29 33 25 28 Q21 33 17 28 Q13 32 8 28 Z" fill="#ff8fb1"/>
     <rect x="22" y="9" width="4" height="12" rx="1.5" fill="#8fd3ff"/><path d="M24 3 Q28 7 24 9 Q20 7 24 3 Z" fill="#ffc93c"/>`),
+  diary: S(`<rect x="6" y="10" width="36" height="32" rx="6" fill="#fff6e8"/><path d="M6 19 H42 V16 Q42 10 36 10 H12 Q6 10 6 16 Z" fill="#ff5c8a"/>
+    <path d="M15 6 V14 M33 6 V14" fill="none" stroke-width="3.4"/>
+    <path d="M24 28 C24 25 19 25 19 29 C19 32 24 35 24 35 C24 35 29 32 29 29 C29 25 24 25 24 28 Z" fill="#ff8fb1"/>
+    <circle cx="12.5" cy="25" r="1.6" fill="#3a2622" stroke="none"/><circle cx="35.5" cy="25" r="1.6" fill="#3a2622" stroke="none"/><circle cx="12.5" cy="35" r="1.6" fill="#3a2622" stroke="none"/><circle cx="35.5" cy="35" r="1.6" fill="#3a2622" stroke="none"/>`),
   book: S(`<path d="M24 12 Q15 7 6 10 V38 Q15 35 24 40 Q33 35 42 38 V10 Q33 7 24 12 Z" fill="#fff6e8"/><path d="M24 12 V40" fill="none"/>
     <path d="M11 17 Q15 16 19 18 M11 23 Q15 22 19 24" fill="none" stroke="#c8a98a"/><circle cx="33" cy="21" r="5" fill="#ff8fb1"/><path d="M29 30 Q33 27 37 30" fill="none" stroke="#c8a98a"/>`),
   trophy: S(`<path d="M14 7 H34 V18 Q34 30 24 30 Q14 30 14 18 Z" fill="#ffc93c"/><path d="M14 11 Q6 11 7 18 Q8 24 15 24 M34 11 Q42 11 41 18 Q40 24 33 24" fill="none"/>
