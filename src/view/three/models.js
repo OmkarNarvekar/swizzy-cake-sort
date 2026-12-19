@@ -116,24 +116,31 @@ export function badgeTexture(text, { bg = '#ff3d8b', fg = '#fff', glow = '#ff9cc
   c.width = c.height = 128;
   const x = c.getContext('2d');
   if (!emoji) {
-    x.shadowColor = glow; x.shadowBlur = 18;
-    x.fillStyle = bg; x.beginPath(); x.arc(64, 64, 46, 0, Math.PI * 2); x.fill();
-    x.shadowBlur = 0; x.lineWidth = 6; x.strokeStyle = '#fff'; x.stroke();
-    x.fillStyle = fg; x.font = '900 64px "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+    // Letter tile styled like the SWIZZY sign: dark tile, thick white rim, big bright letter.
+    const r = 18, x0 = 12, y0 = 12, w = 104;
+    const tile = () => { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + w, r); x.arcTo(x0 + w, y0 + w, x0, y0 + w, r); x.arcTo(x0, y0 + w, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); };
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 8; x.shadowOffsetY = 4;
+    tile(); x.fillStyle = '#2a233c'; x.fill();
+    x.shadowColor = 'transparent';
+    x.lineWidth = 8; x.strokeStyle = '#fff'; x.stroke();
+    x.font = '900 82px "Arial Rounded MT Bold", "Arial Black", system-ui, sans-serif';
+    x.shadowColor = bg; x.shadowBlur = 14; x.fillStyle = '#ffe14a';
   } else {
     x.font = '84px system-ui, "Apple Color Emoji", sans-serif';
   }
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 64, emoji ? 70 : 68);
+  x.fillText(text, 64, emoji ? 70 : 69);
+  if (!emoji) { x.shadowBlur = 0; x.lineWidth = 3; x.strokeStyle = '#fff7c2'; x.strokeText(text, 64, 69); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   texCache.set(k, t);
   return t;
 }
 export function badge(text, opts, scale = 0.36) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTexture(text, opts), depthTest: false, transparent: true }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTexture(text, opts), depthTest: false, transparent: true, toneMapped: false }));
   s.scale.setScalar(scale);
   s.renderOrder = 10;
+  s.layers.set(1);   // overlay layer: drawn crisp on top, never through the comic ink pass
   return s;
 }
 
@@ -205,13 +212,13 @@ export function dressSlice(root, s) {
   top.position.y = SPONGE_H + FROST_H + 0.01;
   body.add(top);
 
-  if (s.tag === 'letter') body.add(placeBadge(badge('SWIZZY'[s.li], {}, 0.34)));
+  if (s.tag === 'letter') body.add(placeBadge(badge('SWIZZY'[s.li], {}, 0.52)));
   if (s.tag === 'wild' && !s.f) body.add(placeBadge(badge('🍨', { emoji: true }, 0.4)));
   if (gold) body.add(placeBadge(badge('🦢', { emoji: true }, 0.4)));
 }
 function placeBadge(b) {
   b.position.copy(BISECT).multiplyScalar(SLICE_R * 0.5);
-  b.position.y = 0.72;
+  b.position.y = 0.8;
   b.userData.bob = Math.random() * 6;
   return b;
 }

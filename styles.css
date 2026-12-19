@@ -200,8 +200,7 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 
 /* ---------- Comic style (body.comic) ---------- */
 body.comic { --cink: #1c1220; }
-body.comic::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: .07;
-  background-image: radial-gradient(var(--cink) 1px, transparent 1.4px); background-size: 5px 5px; }
+
 body.comic .btn, body.comic .icon-btn, body.comic .boost, body.comic .coins, body.comic .score, body.comic .chip,
 body.comic .shop-tile, body.comic .panel, body.comic .seg, body.comic .toast, body.comic .banner {
   border: 3px solid var(--cink) !important; box-shadow: 4px 4px 0 var(--cink) !important; }

@@ -78,7 +78,7 @@ const SOUNDS = {
   letter: () => { tone({ type: 'sine', f0: 1320, dur: 0.5, vol: 0.18 }); tone({ type: 'triangle', f0: 1980, t: 0.05, dur: 0.4, vol: 0.1 }); noise({ dur: 0.3, vol: 0.05, f: 8000, type: 'highpass' }); },
   spelled: () => [60, 64, 67, 72, 76, 79, 84].forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.07, dur: 0.22, vol: 0.07, filter: { type: 'lowpass', f: 3000 } })),
   coin: () => { tone({ type: 'square', f0: NOTE(83), dur: 0.08, vol: 0.06 }); tone({ type: 'square', f0: NOTE(88), t: 0.07, dur: 0.25, vol: 0.06 }); },
-  purr: () => {
+  purr: ({ len = 0.6 } = {}) => {
     const now = ctx.currentTime;
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
     const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 180;
@@ -86,9 +86,16 @@ const SOUNDS = {
     const lfo = ctx.createOscillator(); lfo.frequency.value = 24; const lg = ctx.createGain(); lg.gain.value = 0.25;
     lfo.connect(lg); lg.connect(g.gain);
     s.connect(fl); fl.connect(g); g.connect(master);
-    s.start(now); lfo.start(now); s.stop(now + 0.6); lfo.stop(now + 0.6);
+    s.start(now); lfo.start(now); s.stop(now + len); lfo.stop(now + len);
   },
-  meow: () => tone({ type: 'sawtooth', f0: 520, f1: 820, dur: 0.18, vol: 0.12, filter: { type: 'bandpass', f: 1400, q: 3 } }) && tone({ type: 'sawtooth', f0: 820, f1: 430, t: 0.17, dur: 0.25, vol: 0.12, filter: { type: 'bandpass', f: 1100, q: 3 } }),
+  // Cat voices. p = pitch (Oreo ~0.85, Pixie ~1.15) so each cat sounds like herself.
+  meow: ({ p = 1 } = {}) => { const v = 0.9 + Math.random() * 0.2; tone({ type: 'sawtooth', f0: 520 * p * v, f1: 820 * p * v, dur: 0.18, vol: 0.12, filter: { type: 'bandpass', f: 1400 * p, q: 3 } }); tone({ type: 'sawtooth', f0: 820 * p * v, f1: 430 * p * v, t: 0.17, dur: 0.25, vol: 0.12, filter: { type: 'bandpass', f: 1100 * p, q: 3 } }); },
+  mew: ({ p = 1 } = {}) => tone({ type: 'sawtooth', f0: 900 * p, f1: 1200 * p, dur: 0.12, vol: 0.1, filter: { type: 'bandpass', f: 1800 * p, q: 4 } }),
+  longmeow: ({ p = 1 } = {}) => { tone({ type: 'sawtooth', f0: 450 * p, f1: 900 * p, dur: 0.3, vol: 0.12, filter: { type: 'bandpass', f: 1300 * p, q: 3 } }); tone({ type: 'sawtooth', f0: 900 * p, f1: 380 * p, t: 0.29, dur: 0.5, vol: 0.12, filter: { type: 'bandpass', f: 1000 * p, q: 3 } }); },
+  trill: ({ p = 1 } = {}) => { for (let k = 0; k < 7; k++) tone({ type: 'triangle', f0: (600 + k * 40) * p, f1: (640 + k * 40) * p, t: k * 0.035, dur: 0.04, vol: 0.1 }); tone({ type: 'sawtooth', f0: 880 * p, f1: 1100 * p, t: 0.25, dur: 0.12, vol: 0.08, filter: { type: 'bandpass', f: 1500 * p, q: 3 } }); },
+  yawn: ({ p = 1 } = {}) => { tone({ type: 'sawtooth', f0: 700 * p, f1: 260 * p, dur: 0.8, vol: 0.09, attack: 0.15, filter: { type: 'lowpass', f: 1200 * p } }); noise({ t: 0.1, dur: 0.6, vol: 0.04, f: 1500, f1: 600 }); },
+  sneeze: () => { noise({ dur: 0.08, vol: 0.12, f: 3000, f1: 5000, q: 2 }); noise({ t: 0.12, dur: 0.12, vol: 0.3, f: 6000, f1: 2500, q: 1.5 }); tone({ type: 'triangle', f0: 1400, f1: 900, t: 0.12, dur: 0.08, vol: 0.08 }); },
+  hiss: () => noise({ dur: 0.35, vol: 0.18, f: 4000, f1: 5000, type: 'highpass' }),
   chomp: () => { noise({ dur: 0.07, vol: 0.25, f: 1200, f1: 400, q: 1.5 }); tone({ f0: 200, f1: 120, dur: 0.06, vol: 0.15 }); },
   smash: () => { noise({ dur: 0.25, vol: 0.35, f: 400, f1: 80, type: 'lowpass' }); tone({ f0: 120, f1: 40, dur: 0.25, vol: 0.4 }); },
   swoosh: () => noise({ dur: 0.3, vol: 0.12, f: 400, f1: 3000, q: 2 }),
