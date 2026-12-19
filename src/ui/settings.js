@@ -63,7 +63,8 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
         h('small', {}, `Built with Three.js · v${VERSION}`)),
       h('button', { class: 'btn light small danger', onclick: async () => {
         sfx.play('button');
-        if (await confirmPanel(root, 'Reset all progress? Coins, records and Cake Book will be wiped.', 'Reset', 'Keep')) onReset();
+        if (!(await confirmPanel(root, 'Reset all progress? Coins, records and Cake Book will be wiped.', 'Reset', 'Keep'))) return;
+        if (await confirmPanel(root, 'Really sure? This can’t be undone. 🙀', 'Yes, wipe it', 'No, keep it')) onReset();
       } }, 'Reset progress'),
     ),
     h('div', { class: 'k-counter' }),
