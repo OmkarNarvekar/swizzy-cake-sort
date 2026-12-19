@@ -14,8 +14,39 @@ const ARC = Math.PI / 3;
 const matCache = new Map();
 export function mat(color, opts = {}) {
   const k = color + JSON.stringify(opts);
-  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, ...opts }));
+  if (!matCache.has(k)) {
+    const { roughness, metalness, ...rest } = opts; // cel-shaded look: PBR knobs don't apply
+    matCache.set(k, toon(color, rest));
+  }
   return matCache.get(k);
+}
+
+// Cel-shaded material (3 soft bands) for characters, plus a light "inked" outline.
+let toonRamp = null;
+const toonCache = new Map();
+export function toon(color, opts = {}) {
+  if (!toonRamp) {
+    toonRamp = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 215, 215, 215, 255, 255, 255, 255, 255]), 3, 1);
+    toonRamp.minFilter = toonRamp.magFilter = THREE.NearestFilter;
+    toonRamp.needsUpdate = true;
+  }
+  const k = color + JSON.stringify(opts);
+  if (!toonCache.has(k)) toonCache.set(k, new THREE.MeshToonMaterial({ color, gradientMap: toonRamp, ...opts }));
+  return toonCache.get(k);
+}
+const OUTLINE = new THREE.MeshBasicMaterial({ color: 0xfff1d6, side: THREE.BackSide });   // light border (cats)
+export const INK = new THREE.MeshBasicMaterial({ color: 0x3a2622, side: THREE.BackSide });  // dark comic ink (everything else)
+/** Inverted-hull outline: a slightly bigger back-faced copy behind each chunky part. */
+export function addOutlines(root, thickness = 0.035, material = OUTLINE) {
+  const meshes = [];
+  root.traverse((m) => { if (m.isMesh && !m.userData.noOutline) meshes.push(m); });
+  for (const m of meshes) {
+    const s = m.scale;
+    const o = new THREE.Mesh(m.geometry, material);
+    o.userData.noOutline = true;
+    o.scale.set(1 + thickness / s.x, 1 + thickness / s.y, 1 + thickness / s.z);
+    m.add(o);
+  }
 }
 
 function sectorShape(r) {
@@ -138,6 +169,8 @@ export function dressSlice(root, s) {
   frost.position.y = SPONGE_H;
   frost.castShadow = true;
   body.add(sponge, cream, frost);
+  cream.userData.noOutline = true;
+  addOutlines(sponge, 0.022, INK); addOutlines(frost, 0.022, INK);
   const top = topping(s.tag === 'wild' && !s.f ? 'sprinkles' : fl.topping, fl);
   top.position.copy(BISECT).multiplyScalar(SLICE_R * 0.62);
   top.position.y = SPONGE_H + FROST_H + 0.01;
@@ -165,6 +198,7 @@ export function makePlate(plate) {
   const group = new THREE.Group();
   const dish = new THREE.Mesh(G.plate, mat(0xfffaf3, { roughness: 0.35 }));
   dish.castShadow = true; dish.receiveShadow = true;
+  addOutlines(dish, 0.025, INK);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.565, 0.012, 6, 40), mat(0x9fd8cf, { roughness: 0.4 }));
   rim.rotation.x = Math.PI / 2; rim.position.y = 0.097;
   const holder = new THREE.Group();   // slices live here
@@ -197,6 +231,7 @@ export function makeSlab(w, d, h, color) {
   g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, mat(color, { roughness: 0.85 }));
   m.receiveShadow = true; m.castShadow = true;
+  addOutlines(m, 0.06, INK);
   return m;
 }
 
@@ -213,9 +248,11 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   const G = geo();
   const cat = new THREE.Group();
   const rig = new THREE.Group(); cat.add(rig); // rig gets squash/hop; cat gets placement
-  const part = (geom, color, s, p, parent = rig, o) => {
-    const m = new THREE.Mesh(geom, mat(color, o));
-    m.scale.set(...s); m.position.set(...p); m.castShadow = true; parent.add(m); return m;
+  const part = (geom, color, s, p, parent = rig, o, outline = true) => {
+    const m = new THREE.Mesh(geom, o ? mat(color, o) : toon(color));
+    m.scale.set(...s); m.position.set(...p); m.castShadow = true; parent.add(m);
+    if (!outline || o) m.userData.noOutline = true;
+    return m;
   };
   const body = part(G.ball, fur, [0.5, 0.55, 0.45], [0, 0.5, 0]);
   part(G.ball, white, [0.3, 0.36, 0.2], [0, 0.52, 0.3]);                 // chest
@@ -230,7 +267,7 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   part(G.ball, fur, [0.46, 0.4, 0.42], [0, 0, 0], head);
   part(G.ball, white, [0.2, 0.14, 0.14], [0, -0.13, 0.32], head);         // muzzle
   part(G.ball, white, [0.1, 0.16, 0.06], [0, 0.08, 0.36], head);          // blaze
-  part(G.ball, 0xff8fa3, [0.045, 0.035, 0.035], [0, -0.06, 0.44], head);  // nose
+  part(G.ball, 0xff8fa3, [0.045, 0.035, 0.035], [0, -0.06, 0.44], head, undefined, false);  // nose
   const eyes = [-1, 1].map((sx) => {
     const e = new THREE.Group(); e.position.set(sx * 0.17, 0.05, 0.34); head.add(e);
     part(G.ball, 0x1b1b22, [0.085, 0.1, 0.06], [0, 0, 0], e, { roughness: 0.2 });
@@ -240,21 +277,24 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   const ears = [-1, 1].map((sx) => {
     const e = new THREE.Group(); e.position.set(sx * 0.26, 0.3, 0); e.rotation.z = -sx * 0.3; head.add(e);
     part(G.cone, sx < 0 && earTip ? earTip : fur, [0.15, 0.28, 0.12], [0, 0.1, 0], e);
-    part(G.cone, 0xffb3c1, [0.08, 0.18, 0.05], [0, 0.07, 0.06], e);
+    part(G.cone, 0xffb3c1, [0.08, 0.18, 0.05], [0, 0.07, 0.06], e, undefined, false);
     return e;
   });
   // whiskers
   [-1, 1].forEach((sx) => [0, 1].forEach((k) => {
-    const w = part(G.cyl, 0xffffff, [0.006, 0.22, 0.006], [sx * 0.24, -0.12 - k * 0.04, 0.33], head);
+    const w = part(G.cyl, 0xffffff, [0.006, 0.22, 0.006], [sx * 0.24, -0.12 - k * 0.04, 0.33], head, undefined, false);
     w.rotation.z = Math.PI / 2 + sx * (0.1 + k * 0.15);
   }));
 
   const tailPivot = new THREE.Group(); tailPivot.position.set(0, 0.18, -0.38); rig.add(tailPivot);
   const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.25, 0.05, -0.18], [0.45, 0.35, -0.2], [0.4, 0.75, -0.1]].map((p) => new THREE.Vector3(...p)));
-  const tail = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.07, 8), mat(fur));
-  tail.castShadow = true; tailPivot.add(tail);
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.07, 8), toon(fur));
+  tail.castShadow = true; tail.userData.noOutline = true; tailPivot.add(tail);
+  const tailLine = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.095, 8), OUTLINE);
+  tailLine.userData.noOutline = true; tailPivot.add(tailLine);
   if (tailTip) part(G.ball, tailTip, [0.08, 0.1, 0.08], [0.4, 0.76, -0.1], tailPivot);
 
+  addOutlines(rig);
   cat.userData = { rig, head, eyes, ears, tailPivot, body, blink: 2 + Math.random() * 3, mood: 'idle', t: Math.random() * 10 };
   return cat;
 }
@@ -315,6 +355,8 @@ export function makeSwan({ gold = false } = {}) {
   part(G.cone, 0xff7a1a, [0.045, 0.17, 0.045], [0.15, -0.025, 0], [0, 0, -Math.PI / 2 - 0.2], head, { roughness: 0.4 });
   part(G.ball, 0x1b1b22, [0.04, 0.035, 0.035], [0.08, 0.02, 0], [0, 0, 0], head, { roughness: 0.3 }); // knob
   for (const sz of [-1, 1]) part(G.ball, 0x1b1b22, [0.022, 0.022, 0.022], [0.04, 0.035, sz * 0.075], [0, 0, 0], head, { roughness: 0.2 });
+  g.traverse((m) => { if (m.isMesh && Math.min(m.scale.x, m.scale.y, m.scale.z) < 0.05) m.userData.noOutline = true; });
+  addOutlines(g, 0.03, INK);
   const seat = new THREE.Group(); seat.position.set(-0.1, 0.42, 0); g.add(seat);
   g.userData.seat = seat;
   g.userData.neck = neckG;

@@ -29,7 +29,7 @@ export class ThreeView {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.NeutralToneMapping;
-    r.toneMappingExposure = 1.0;
+    r.toneMappingExposure = 1.12;
     container.appendChild(r.domElement);
 
     const scene = (this.scene = new THREE.Scene());
@@ -40,8 +40,8 @@ export class ThreeView {
     this.camBase = new THREE.Vector3();
     this.shake = 0;
 
-    scene.add(new THREE.HemisphereLight(0xfff3e6, 0x5a3e34, 1.15));
-    const sun = new THREE.DirectionalLight(0xfff8ef, 2.4);
+    scene.add(new THREE.HemisphereLight(0xfff6ec, 0x8a6a58, 1.7));
+    const sun = new THREE.DirectionalLight(0xfff8ef, 2.6);
     sun.position.set(3.5, 11, 6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -50,6 +50,9 @@ export class ThreeView {
     sun.shadow.bias = -0.0015;
     scene.add(sun);
 
+    const fill = new THREE.DirectionalLight(0xffffff, 0.8);
+    fill.position.set(-2, 6, 12);
+    scene.add(fill);
     this.buildScenery();
     this.particles = createParticles(scene);
     this.raycaster = new THREE.Raycaster();
@@ -72,7 +75,7 @@ export class ThreeView {
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
     s.add(ground);
 
-    const slab = M.makeSlab(BW, BD, 0.14, 0xc0743a);
+    const slab = M.makeSlab(BW, BD, 0.14, 0xb0642c);
     slab.position.y = -0.2;
     s.add(slab);
     this.discs = new Map();
@@ -81,7 +84,7 @@ export class ThreeView {
       d.position.copy(cellPos(c, r)); d.position.y = 0.004;
       s.add(d); this.discs.set(key([c, r]), d);
     }
-    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0xa8602e);
+    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0x925025);
     shelf.position.set(0, -0.16, TRAY_Z);
     s.add(shelf);
 
@@ -428,16 +431,25 @@ export class ThreeView {
 
   /** The two swans turn to face each other so their necks make a heart. */
   async swanHeart(a, b) {
-    b.position.x = a.position.x; // line up
-    await Promise.all([to(a.rotation, { y: Math.PI / 2 }, 0.35, ease.outBack), to(b.rotation, { y: -Math.PI / 2 }, 0.35, ease.outBack)]);
+    const home = b.position.clone();
+    const meet = new THREE.Vector3(a.position.x + 1.3, GROUND_Y, a.position.z);
+    const from = b.position.clone();
+    await Promise.all([
+      tween({ dur: 0.45, ease: ease.inOutSine, onUpdate: (k) => b.position.lerpVectors(from, meet, k) }),
+      to(b.rotation, { y: Math.PI }, 0.45, ease.inOutSine),
+    ]);
     const heart = M.badge('💗', { emoji: true }, 0.7);
-    heart.position.set(a.position.x, GROUND_Y + 1.5, (a.position.z + b.position.z) / 2);
+    heart.position.set(a.position.x + 0.65, GROUND_Y + 1.35, a.position.z);
     this.scene.add(heart);
     sfx.play('letter');
     this.particles.spawn(heart.position, { kind: 'sparkle', count: 10, colors: [0xff7aa8, 0xffffff], emissive: true, speed: 1.2, up: 1.5, gravity: 1 });
-    await tween({ dur: 0.7, onUpdate: (k) => { heart.scale.setScalar(0.7 + Math.sin(k * Math.PI * 3) * 0.12); heart.position.y = GROUND_Y + 1.5 + k * 0.3; } });
+    await tween({ dur: 0.8, onUpdate: (k) => { heart.scale.setScalar(0.7 + Math.sin(k * Math.PI * 3) * 0.12); heart.position.y = GROUND_Y + 1.35 + k * 0.3; } });
     this.scene.remove(heart);
-    await Promise.all([to(a.rotation, { y: 0 }, 0.3), to(b.rotation, { y: 0 }, 0.3)]);
+    const back = new THREE.Vector3(a.position.x - 0.55, GROUND_Y, home.z);
+    await Promise.all([
+      tween({ dur: 0.45, ease: ease.inOutSine, onUpdate: (k) => b.position.lerpVectors(meet, back, k) }),
+      to(b.rotation, { y: 0 }, 0.35),
+    ]);
   }
 
   /** Ambient: a swan pair drifts past now and then. */
