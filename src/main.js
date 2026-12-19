@@ -67,8 +67,8 @@ function show(name) {
   settings.show(name === 'settings');
   hud.show(name === 'game');
   stage.style.visibility = name === 'slot' || name === 'settings' ? 'hidden' : 'visible';
-  if (name === 'menu') view.setInsets(window.innerHeight * 0.2, window.innerHeight * 0.36);
-  if (name === 'game') requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); });
+  if (name === 'menu') { view.setMode('menu'); view.setInsets(window.innerHeight * 0.22, window.innerHeight * 0.4); }
+  if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
 
 function buy(id) {
