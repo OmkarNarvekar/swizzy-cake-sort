@@ -6,7 +6,8 @@ export const CONFIG = {
 
   // Spawning
   startFlavours: 4,
-  flavourEvery: 8,              // a new flavour joins every N cakes baked this run
+  flavourEvery: 8,              // a new flavour rotates in every N cakes baked this run
+  maxActive: 9,                 // flavours in the spawn pool at once (incl. Oreo & Pixie); oldest rotate out
   sliceCountWeights: [0, 14, 30, 30, 18, 8], // index = slices on plate (1..5)
   mixWeights: { early: [55, 40, 5], late: [30, 50, 20] }, // 1,2,3 flavours on a plate
   mixRampCakes: 40,             // cakes until mix odds reach "late"

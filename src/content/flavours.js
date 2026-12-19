@@ -1,18 +1,30 @@
 // Flavour data. Adding a cake = adding a line here. Colours are hex numbers.
 // topping: 'cookie' | 'cherry' | 'chips' | 'swirl' | 'berry' | 'nut' | 'drizzle' | 'sprinkles' | 'mint'
 export const FLAVOURS = [
-  { id: 'oreo',       name: "Oreo's Cookies & Cream", sponge: 0x3b2a26, frosting: 0xf6f1ea, topping: 'cookie', egg: 'oreo' },
-  { id: 'pixie',      name: "Pixie's Orange Swirl",   sponge: 0xf4c27a, frosting: 0xff9f43, topping: 'swirl',  egg: 'pixie' },
-  { id: 'strawberry', name: 'Strawberry Ripple',      sponge: 0xfbe3c4, frosting: 0xff7a93, topping: 'berry' },
-  { id: 'mint',       name: 'Mint Choc Chip',         sponge: 0x6b4630, frosting: 0x9be8c8, topping: 'chips' },
-  { id: 'blueberry',  name: 'Blueberry Cheesecake',   sponge: 0xf7e7c6, frosting: 0x8a8cf0, topping: 'berry' },
-  { id: 'fudge',      name: 'Chocolate Fudge',        sponge: 0x5a3422, frosting: 0x8b5a3c, topping: 'drizzle' },
-  { id: 'mango',      name: 'Mango Sorbet',           sponge: 0xfff0c2, frosting: 0xffc93c, topping: 'swirl' },
-  { id: 'pistachio',  name: 'Pistachio Gelato',       sponge: 0xf4ead0, frosting: 0xb7d67a, topping: 'nut' },
-  { id: 'caramel',    name: 'Salted Caramel',         sponge: 0xe9c99a, frosting: 0xd08a3a, topping: 'drizzle' },
-  { id: 'cookie',     name: 'Cookie Dough',           sponge: 0xf1d9a8, frosting: 0xfff3dc, topping: 'chips' },
-  { id: 'blackforest',name: 'Black Forest',           sponge: 0x4a2620, frosting: 0xfdf6f0, topping: 'cherry' },
-  { id: 'vanilla',    name: 'Vanilla Bean Sundae',    sponge: 0xfff6dd, frosting: 0xfff1b8, topping: 'sprinkles' },
+  // Oreo & Pixie's cakes are always in the mix (they trigger easter eggs).
+  { id: 'oreo',       name: "Oreo's Cookies & Cream", sponge: 0x2e201c, frosting: 0xffffff, topping: 'cookie', egg: 'oreo' },
+  { id: 'pixie',      name: "Pixie's Orange Swirl",   sponge: 0xffc46b, frosting: 0xff8a1f, topping: 'swirl',  egg: 'pixie' },
+  // The rest rotate in during a run, in this order (neighbours kept visually distinct).
+  { id: 'strawberry', name: 'Strawberry Ripple',      sponge: 0xffe1c8, frosting: 0xff4f7b, topping: 'berry' },
+  { id: 'mint',       name: 'Mint Choc Chip',         sponge: 0x5a3522, frosting: 0x4fe3ad, topping: 'chips' },
+  { id: 'blueberry',  name: 'Blueberry Cheesecake',   sponge: 0xfff0cc, frosting: 0x5b63ff, topping: 'berry' },
+  { id: 'mango',      name: 'Mango Sorbet',           sponge: 0xfff2b8, frosting: 0xffc400, topping: 'swirl' },
+  { id: 'ube',        name: 'Ube Dream',              sponge: 0xc9a8f0, frosting: 0x9b4dff, topping: 'swirl' },
+  { id: 'pistachio',  name: 'Pistachio Gelato',       sponge: 0xf4ead0, frosting: 0x96d13a, topping: 'nut' },
+  { id: 'raspberry',  name: 'Raspberry Ripple',       sponge: 0xffe8ee, frosting: 0xe0145a, topping: 'berry' },
+  { id: 'bubblegum',  name: 'Bubblegum Blast',        sponge: 0xffd1ea, frosting: 0x38cfff, topping: 'sprinkles' },
+  { id: 'lemon',      name: 'Lemon Meringue',         sponge: 0xfff4a8, frosting: 0xfff04d, topping: 'swirl' },
+  { id: 'fudge',      name: 'Chocolate Fudge',        sponge: 0x4a2616, frosting: 0x7a3f22, topping: 'drizzle' },
+  { id: 'redvelvet',  name: 'Red Velvet',             sponge: 0xc8102e, frosting: 0xfffaf2, topping: 'berry' },
+  { id: 'funfetti',   name: 'Funfetti Party',         sponge: 0xfff6e0, frosting: 0xff6ec7, topping: 'sprinkles' },
+  { id: 'matcha',     name: 'Matcha Latte',           sponge: 0xe3efc0, frosting: 0x4f9a2a, topping: 'nut' },
+  { id: 'peach',      name: 'Peach Melba',            sponge: 0xffe0c2, frosting: 0xff7f5c, topping: 'swirl' },
+  { id: 'coconut',    name: 'Coconut Lime',           sponge: 0xfffdf5, frosting: 0x7cf2c8, topping: 'sprinkles' },
+  { id: 'caramel',    name: 'Salted Caramel',         sponge: 0xe9c99a, frosting: 0xe0701a, topping: 'drizzle' },
+  { id: 'cookie',     name: 'Cookie Dough',           sponge: 0xe2b56b, frosting: 0xffe2a8, topping: 'chips' },
+  { id: 'blackforest',name: 'Black Forest',           sponge: 0x3d1d18, frosting: 0xfff6f0, topping: 'cherry' },
+  { id: 'tiramisu',   name: 'Tiramisu',               sponge: 0xf0dcb4, frosting: 0x8a5233, topping: 'drizzle' },
+  { id: 'vanilla',    name: 'Vanilla Bean Sundae',    sponge: 0xfff6dd, frosting: 0xfff0a0, topping: 'sprinkles' },
 ];
 
 export const FLAVOUR = Object.fromEntries(FLAVOURS.map((f) => [f.id, f]));

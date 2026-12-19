@@ -59,6 +59,7 @@ export class ThreeView {
     this.drag = null;
     this.feverOn = false; this.confettiT = 0;
     this.danger = 0;
+    this.swanTimer = 6;
     this.resize();
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
@@ -393,29 +394,98 @@ export class ThreeView {
     if ((b.combo || 1) >= 4) this.shake = Math.min(0.35, 0.08 * b.combo);
     if ((b.combo || 1) >= 2) this.catReact('purr');
     else this.catReact('hop', Math.random() < 0.5 ? this.oreo : this.pixie);
-    this.sailAway(obj);
+    if (!b.gold && !fl.egg && Math.random() < 0.35) this.gobble(obj); else this.sailAway(obj, b);
     await wait(0.1);
   }
 
-  sailAway(obj) {
-    const swan = M.makeSwan();
+  /** A pair of swans glides in; the lead carries the cake away. Big combos get a heart moment. */
+  sailAway(obj, b = {}) {
+    const gold = !!b.gold;
+    const lead = M.makeSwan({ gold }), mate = M.makeSwan({ gold });
     const tx = THREE.MathUtils.clamp(obj.position.x, -2.2, 2.2);
-    swan.position.set(-8, GROUND_Y, STREAM_Z);
-    swan.scale.setScalar(0.9);
-    swan.userData.baseScale = 0.9;
-    this.scene.add(swan);
+    const zl = STREAM_Z + 0.28, zm = STREAM_Z - 0.32;
+    for (const sw of [lead, mate]) { sw.scale.setScalar(0.8); sw.userData.baseScale = 0.8; sw.position.set(-9, GROUND_Y, 0); this.scene.add(sw); }
+    lead.position.z = zl; mate.position.z = zm;
     const from = obj.position.clone();
-    const seatWorld = new THREE.Vector3(tx - 0.05 * 0.9, GROUND_Y + 0.36 * 0.9, STREAM_Z);
-    tween({ dur: 0.6, ease: ease.outCubic, onUpdate: (k) => { swan.position.x = lerp(-8, tx, k); } });
+    const seatWorld = new THREE.Vector3(tx - 0.08, GROUND_Y + 0.42 * 0.8, zl);
+    tween({ dur: 0.6, ease: ease.outCubic, onUpdate: (k) => { lead.position.x = lerp(-9, tx, k); mate.position.x = lerp(-9.6, tx - 0.55, k); } });
     tween({
       dur: 0.6, ease: ease.inOutSine,
-      onUpdate: (k) => { obj.position.lerpVectors(from, seatWorld, k); obj.position.y += Math.sin(Math.PI * k) * 1.4; obj.scale.setScalar(lerp(1.22, 0.62, k)); },
-    }).then(() => {
-      swan.userData.seat.attach(obj);
+      onUpdate: (k) => { obj.position.lerpVectors(from, seatWorld, k); obj.position.y += Math.sin(Math.PI * k) * 1.4; obj.scale.setScalar(lerp(1.22, 0.58, k)); },
+    }).then(async () => {
+      lead.userData.seat.attach(obj);
       sfx.play('swoosh');
-      this.squash(swan, 0.15, 0.4);
-      return tween({ dur: 2.8, delay: 0.15, ease: ease.inQuad, onUpdate: (k) => { swan.position.x = lerp(tx, 10, k); swan.position.y = GROUND_Y + Math.sin(k * 20) * 0.03; } });
-    }).then(() => this.scene.remove(swan));
+      this.squash(lead, 0.15, 0.4);
+      if ((b.combo || 1) >= 3 || gold) await this.swanHeart(lead, mate);
+      const x0 = lead.position.x, xm = mate.position.x;
+      return tween({ dur: 3, delay: 0.1, ease: ease.inQuad, onUpdate: (k) => {
+        lead.position.x = lerp(x0, 11, k); mate.position.x = lerp(xm, 10.4, k);
+        lead.position.y = GROUND_Y + Math.sin(k * 20) * 0.03; mate.position.y = GROUND_Y + Math.sin(k * 20 + 1.5) * 0.03;
+        mate.userData.neck.rotation.z = Math.sin(k * 14) * 0.05;
+      } });
+    }).then(() => { this.scene.remove(lead); this.scene.remove(mate); });
+  }
+
+  /** The two swans turn to face each other so their necks make a heart. */
+  async swanHeart(a, b) {
+    b.position.x = a.position.x; // line up
+    await Promise.all([to(a.rotation, { y: Math.PI / 2 }, 0.35, ease.outBack), to(b.rotation, { y: -Math.PI / 2 }, 0.35, ease.outBack)]);
+    const heart = M.badge('💗', { emoji: true }, 0.7);
+    heart.position.set(a.position.x, GROUND_Y + 1.5, (a.position.z + b.position.z) / 2);
+    this.scene.add(heart);
+    sfx.play('letter');
+    this.particles.spawn(heart.position, { kind: 'sparkle', count: 10, colors: [0xff7aa8, 0xffffff], emissive: true, speed: 1.2, up: 1.5, gravity: 1 });
+    await tween({ dur: 0.7, onUpdate: (k) => { heart.scale.setScalar(0.7 + Math.sin(k * Math.PI * 3) * 0.12); heart.position.y = GROUND_Y + 1.5 + k * 0.3; } });
+    this.scene.remove(heart);
+    await Promise.all([to(a.rotation, { y: 0 }, 0.3), to(b.rotation, { y: 0 }, 0.3)]);
+  }
+
+  /** Ambient: a swan pair drifts past now and then. */
+  ambientSwans() {
+    const a = M.makeSwan(), b = M.makeSwan();
+    [a, b].forEach((sw, i) => { sw.scale.setScalar(0.65); sw.rotation.y = Math.PI; sw.position.set(10 + i * 0.6, GROUND_Y, STREAM_Z + (i ? -0.3 : 0.3)); this.scene.add(sw); });
+    tween({ dur: 9, ease: ease.linear, onUpdate: (k) => {
+      a.position.x = lerp(10, -11, k); b.position.x = lerp(10.6, -10.4, k);
+      a.position.y = GROUND_Y + Math.sin(k * 40) * 0.02; b.position.y = GROUND_Y + Math.sin(k * 40 + 1) * 0.02;
+    } }).then(() => { this.scene.remove(a); this.scene.remove(b); });
+  }
+
+  /** A visiting cat dashes in from the side, gobbles the cake, and dashes off. */
+  async gobble(obj) {
+    const pal = M.VISITORS[Math.floor(Math.random() * M.VISITORS.length)];
+    const cat = M.makeCat(pal);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const spot = obj.position.clone(); spot.y = 0;
+    const start = new THREE.Vector3(side * (BW / 2 + 2.2), GROUND_Y, spot.z);
+    const eat = new THREE.Vector3(spot.x + side * 0.55, 0, spot.z);
+    cat.scale.setScalar(0.62); cat.userData.baseScale = 0.62;
+    cat.position.copy(start);
+    cat.rotation.y = -side * Math.PI / 2;
+    this.scene.add(cat);
+    // cake settles back down on its spot
+    to(obj.position, { y: 0.05 }, 0.25, ease.outBounce);
+    to(obj.scale, { x: 1, y: 1, z: 1 }, 0.25);
+    sfx.play('meow');
+    const run = (a, b, dur) => tween({ dur, ease: ease.inOutSine, onUpdate: (k) => {
+      cat.position.lerpVectors(a, b, k);
+      cat.position.y = lerp(a.y, b.y, k) + Math.abs(Math.sin(k * Math.PI * 4)) * 0.18;
+    } });
+    await run(start, eat, 0.55);
+    const head = cat.userData.head;
+    for (let i = 0; i < 3; i++) {
+      await tween({ dur: 0.16, onUpdate: (k) => { head.rotation.x = 0.5 * Math.sin(Math.PI * k); } });
+      sfx.play('chomp');
+      obj.scale.setScalar(1 - (i + 1) * 0.3);
+      this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.25, 0)), { kind: 'crumb', count: 6, colors: [...obj.userData.slices.values()].slice(0, 2).map((sl) => FLAVOUR[sl.userData.slice.f]?.frosting ?? 0xffffff), speed: 1.4, up: 2 });
+    }
+    this.scene.remove(obj);
+    sfx.play('purr');
+    this.squash(cat, 0.2, 0.4);
+    await wait(0.25);
+    cat.rotation.y = side * Math.PI / 2;
+    const exit = new THREE.Vector3(-side * (BW / 2 + 2.4), GROUND_Y, spot.z);
+    await run(eat, exit, 0.75);
+    this.scene.remove(cat);
   }
 
   async on_smash(b) {
@@ -609,6 +679,7 @@ export class ThreeView {
     }
     this.particles.update(dt);
     this.updateCats(dt);
+    if ((this.swanTimer -= dt) <= 0) { this.swanTimer = 14 + Math.random() * 10; this.ambientSwans(); }
     for (const r of this.ripples) { r.position.x += dt * 0.6; if (r.position.x > 11) r.position.x = -11; }
     // letter badges bob
     for (const o of [...this.plates.values(), ...this.tray]) {

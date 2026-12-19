@@ -70,6 +70,7 @@ const SOUNDS = {
     s.start(now); lfo.start(now); s.stop(now + 0.6); lfo.stop(now + 0.6);
   },
   meow: () => tone({ type: 'sawtooth', f0: 520, f1: 820, dur: 0.18, vol: 0.12, filter: { type: 'bandpass', f: 1400, q: 3 } }) && tone({ type: 'sawtooth', f0: 820, f1: 430, t: 0.17, dur: 0.25, vol: 0.12, filter: { type: 'bandpass', f: 1100, q: 3 } }),
+  chomp: () => { noise({ dur: 0.07, vol: 0.25, f: 1200, f1: 400, q: 1.5 }); tone({ f0: 200, f1: 120, dur: 0.06, vol: 0.15 }); },
   smash: () => { noise({ dur: 0.25, vol: 0.35, f: 400, f1: 80, type: 'lowpass' }); tone({ f0: 120, f1: 40, dur: 0.25, vol: 0.4 }); },
   swoosh: () => noise({ dur: 0.3, vol: 0.12, f: 400, f1: 3000, q: 2 }),
   tick: () => tone({ type: 'square', f0: 1800, dur: 0.02, vol: 0.04 }),

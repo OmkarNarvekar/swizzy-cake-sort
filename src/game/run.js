@@ -22,8 +22,16 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   let tray = [];
   const startedAt = Date.now();
 
-  const activeCount = () => Math.min(FLAVOURS.length, CONFIG.startFlavours + Math.floor(st.cakes / CONFIG.flavourEvery));
-  const activeFlavours = () => FLAVOURS.slice(0, activeCount()).map((f) => f.id);
+  // Oreo & Pixie always spawn; the others rotate through a sliding window so new cakes keep appearing.
+  const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg);
+  const rotations = () => Math.floor(st.cakes / CONFIG.flavourEvery);
+  const activeFlavours = () => {
+    const k = CONFIG.startFlavours - EGGS.length + rotations();
+    const win = Math.min(k, CONFIG.maxActive - EGGS.length);
+    const out = [];
+    for (let i = k - win; i < k; i++) out.push(OTHERS[i % OTHERS.length].id);
+    return [...EGGS.map((f) => f.id), ...out];
+  };
 
   function letterSlices() {
     const out = [];
@@ -59,7 +67,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     for (const b of ruleBeats) {
       out.push(b);
       if (b.type !== 'complete') continue;
-      const before = activeCount();
+      const before = rotations();
       st.cakes++; st.combo++; st.bestCombo = Math.max(st.bestCombo, st.combo);
       save.stats.cakes++;
       const feverOn = st.fever > 0;
@@ -95,7 +103,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
           out.push({ type: 'fever', on: true, mult: st.mult, coins: CONFIG.coins.swizzy });
         }
       }
-      if (activeCount() > before) out.push({ type: 'newFlavour', f: FLAVOURS[activeCount() - 1].id });
+      if (rotations() > before) { const fl = activeFlavours(); out.push({ type: 'newFlavour', f: fl[fl.length - 1] }); }
     }
     return out;
   }

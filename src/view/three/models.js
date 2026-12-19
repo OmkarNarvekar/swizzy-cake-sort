@@ -284,27 +284,49 @@ function badgeLabel(text) {
   return s;
 }
 
-// ---------- swan boat ----------
-export function makeSwan() {
+// ---------- swans (always travel in pairs) ----------
+/** Elegant mute swan facing +x. opts.gold for the golden swan. userData.seat holds a cake, userData.neck can bow. */
+export function makeSwan({ gold = false } = {}) {
   const G = geo();
   const g = new THREE.Group();
-  const white = 0xffffff;
-  const part = (geom, color, s, p, r = [0, 0, 0]) => {
-    const m = new THREE.Mesh(geom, mat(color, { roughness: 0.5 }));
-    m.scale.set(...s); m.position.set(...p); m.rotation.set(...r); m.castShadow = true; g.add(m); return m;
+  const white = gold ? 0xffcf3d : 0xffffff;
+  const shade = gold ? 0xf2b400 : 0xeef3ff;
+  const o = gold ? { roughness: 0.3, metalness: 0.5, emissive: 0x442a00 } : { roughness: 0.55 };
+  const part = (geom, color, sc, p, r = [0, 0, 0], parent = g, opts = o) => {
+    const m = new THREE.Mesh(geom, mat(color, opts));
+    m.scale.set(...sc); m.position.set(...p); m.rotation.set(...r); m.castShadow = true; parent.add(m); return m;
   };
-  part(G.ball, white, [0.75, 0.28, 0.5], [0, 0.12, 0]);
-  part(G.ball, 0xf2f6ff, [0.45, 0.2, 0.18], [-0.1, 0.26, 0.38], [0, 0, 0.25]); // wings
-  part(G.ball, 0xf2f6ff, [0.45, 0.2, 0.18], [-0.1, 0.26, -0.38], [0, 0, 0.25]);
-  part(G.ball, white, [0.25, 0.22, 0.2], [-0.72, 0.32, 0], [0, 0, 0.6]);      // tail
-  const neck = new THREE.CatmullRomCurve3([[0.55, 0.2, 0], [0.75, 0.55, 0], [0.62, 0.9, 0], [0.75, 1.05, 0]].map((p) => new THREE.Vector3(...p)));
-  const n = new THREE.Mesh(new THREE.TubeGeometry(neck, 20, 0.075, 8), mat(white, { roughness: 0.5 }));
-  n.castShadow = true; g.add(n);
-  part(G.ball, white, [0.14, 0.12, 0.12], [0.8, 1.07, 0]);
-  part(G.cone, 0xff9a3c, [0.05, 0.16, 0.05], [0.97, 1.04, 0], [0, 0, -Math.PI / 2 - 0.2]);
-  part(G.ball, 0x1b1b22, [0.025, 0.025, 0.025], [0.86, 1.11, 0.09]);
-  part(G.ball, 0x1b1b22, [0.025, 0.025, 0.025], [0.86, 1.11, -0.09]);
-  const seat = new THREE.Group(); seat.position.set(-0.05, 0.36, 0); g.add(seat);
+  part(G.ball, white, [0.62, 0.28, 0.4], [0, 0.14, 0]);                         // body
+  part(G.ball, white, [0.3, 0.27, 0.3], [0.38, 0.22, 0]);                       // chest
+  part(G.cone, white, [0.16, 0.34, 0.2], [-0.6, 0.34, 0], [0, 0, 0.95]);        // tail plume
+  for (const sz of [-1, 1]) {                                                    // folded wings with raised tips
+    part(G.ball, shade, [0.46, 0.17, 0.11], [-0.08, 0.32, sz * 0.29], [sz * -0.25, 0, 0.32]);
+    part(G.cone, shade, [0.09, 0.3, 0.06], [-0.48, 0.48, sz * 0.25], [sz * -0.2, 0, 1.15]);
+  }
+  // tapered S-curve neck built from shrinking spheres
+  const neckG = new THREE.Group(); g.add(neckG);
+  const curve = new THREE.CatmullRomCurve3([[0.42, 0.28, 0], [0.62, 0.58, 0], [0.5, 0.92, 0], [0.62, 1.14, 0], [0.76, 1.17, 0]].map((p) => new THREE.Vector3(...p)));
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18, p = curve.getPoint(t), r = 0.11 - 0.05 * t;
+    part(G.ball, white, [r, r, r], [p.x, p.y, p.z], [0, 0, 0], neckG);
+  }
+  const head = new THREE.Group(); head.position.set(0.78, 1.17, 0); neckG.add(head);
+  part(G.ball, white, [0.12, 0.1, 0.095], [0, 0, 0], [0, 0, 0], head);
+  part(G.cone, 0xff7a1a, [0.045, 0.17, 0.045], [0.15, -0.025, 0], [0, 0, -Math.PI / 2 - 0.2], head, { roughness: 0.4 });
+  part(G.ball, 0x1b1b22, [0.04, 0.035, 0.035], [0.08, 0.02, 0], [0, 0, 0], head, { roughness: 0.3 }); // knob
+  for (const sz of [-1, 1]) part(G.ball, 0x1b1b22, [0.022, 0.022, 0.022], [0.04, 0.035, sz * 0.075], [0, 0, 0], head, { roughness: 0.2 });
+  const seat = new THREE.Group(); seat.position.set(-0.1, 0.42, 0); g.add(seat);
   g.userData.seat = seat;
+  g.userData.neck = neckG;
   return g;
 }
+
+// ---------- visiting cats that gobble cakes ----------
+export const VISITORS = [
+  { name: 'Smokey', fur: 0x8b8f9c, white: 0xf2f2f2, patch: 0x5d616d, tailTip: 0x5d616d },
+  { name: 'Snowball', fur: 0xfafafa, white: 0xffffff, patch: 0xc9ccd6, earTip: 0xc9ccd6 },
+  { name: 'Biscuit', fur: 0xfffaf2, white: 0xffffff, patch: 0xf08a2c, earTip: 0x2b1d16, tailTip: 0xf08a2c },
+  { name: 'Mocha', fur: 0xeedfc6, white: 0xfffaf2, patch: 0x6b4a3a, earTip: 0x4a3226, tailTip: 0x4a3226 },
+  { name: 'Shadow', fur: 0x1a1a1f, white: 0x1a1a1f },
+  { name: 'Ginger', fur: 0xd9731f, white: 0xffd9a8, patch: 0xb85a14, tailTip: 0xb85a14 },
+];
