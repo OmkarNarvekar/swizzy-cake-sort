@@ -2,7 +2,7 @@
 // topping: 'cookie' | 'cherry' | 'chips' | 'swirl' | 'berry' | 'nut' | 'drizzle' | 'sprinkles' | 'mint'
 export const FLAVOURS = [
   // Oreo & Pixie's cakes are always in the mix (they trigger easter eggs).
-  { id: 'oreo',       name: "Oreo's Cookies & Cream", sponge: 0x2e201c, frosting: 0xffffff, topping: 'cookie', egg: 'oreo' },
+  { id: 'oreo',       name: "Oreo's Cookies & Cream", sponge: 0x2a1c18, frosting: 0xd7d2cc, topping: 'cookie', egg: 'oreo' },
   { id: 'pixie',      name: "Pixie's Orange Swirl",   sponge: 0xffc46b, frosting: 0xff8a1f, topping: 'swirl',  egg: 'pixie' },
   // The rest rotate in during a run, in this order (neighbours kept visually distinct).
   { id: 'strawberry', name: 'Strawberry Ripple',      sponge: 0xffe1c8, frosting: 0xff4f7b, topping: 'berry' },
