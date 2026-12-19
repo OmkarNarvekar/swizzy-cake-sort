@@ -11,6 +11,7 @@ import { dressCat, animateOutfit } from './wardrobe.js';
 const CAT_PAL = { oreo: { fur: 0x232228, white: 0xfdfbf7 }, pixie: { fur: 0xe8893a, white: 0xfffaf2, patch: 0x3a2618, earTip: 0x2a1c14, tailTip: 0x3a2618 } };
 const STYLE_KEY = () => M.STYLE;
 import { createParticles } from './particles.js';
+import * as F from './flowers.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
@@ -52,6 +53,9 @@ function patternTexture(kind, ink = '#ffffff') {
   else if (kind === 'petals') { [[16, 18, 0.6], [46, 44, -0.5]].forEach(([a, b, r]) => { x.save(); x.translate(a, b); x.rotate(r); x.beginPath(); x.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); x.fill(); x.restore(); }); }
   else if (kind === 'stars') { x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 64); x.fillStyle = ink; [[12, 14, 3], [44, 30, 2], [26, 50, 2.5], [56, 56, 1.5]].forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r, 0, Math.PI * 2); x.fill(); }); }
   else if (kind === 'grid') { x.lineWidth = 3; x.strokeRect(0, 0, 64, 64); }
+  else if (kind === 'stripes') { x.fillRect(0, 0, 64, 16); x.fillRect(0, 32, 64, 16); }
+  else if (kind === 'checks') { x.globalAlpha = 0.55; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32); }
+  else if (kind === 'veins') { x.lineWidth = 2; x.beginPath(); x.moveTo(0, 20); x.bezierCurveTo(20, 10, 30, 40, 64, 30); x.moveTo(10, 64); x.bezierCurveTo(20, 44, 44, 60, 60, 40); x.stroke(); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24);
   patCache.set(key, t);
@@ -143,7 +147,7 @@ export class ThreeView {
     s.add(ground);
     this.outdoor = [ground];
 
-    const slab = M.makeSlab(BW, BD, 0.14, 0x94512a);
+    const slab = (this.slab = M.makeSlab(BW, BD, 0.14, 0x94512a));
     slab.position.y = -0.2;
     this.boardGroup = new THREE.Group(); s.add(this.boardGroup);
     this.boardGroup.add(slab);
@@ -153,7 +157,7 @@ export class ThreeView {
       d.position.copy(cellPos(c, r)); d.position.y = 0.004;
       this.boardGroup.add(d); this.discs.set(key([c, r]), d);
     }
-    const shelf = M.makeSlab(5.3, 1.6, 0.08, 0x7a4220);
+    const shelf = (this.shelf = M.makeSlab(5.3, 1.6, 0.08, 0x7a4220));
     shelf.position.set(0, -0.16, TRAY_Z);
     this.boardGroup.add(shelf);
 
@@ -183,6 +187,8 @@ export class ThreeView {
       reed.rotation.z = (i % 2 ? 0.15 : -0.12);
       s.add(reed); this.outdoor.push(reed);
     }
+
+    this.buildFlowers();
 
     // the cats
     const catZ = -BD / 2 - 0.55;
@@ -227,7 +233,7 @@ export class ThreeView {
     dressCat(cat, pieces || { [slot]: id });
     // frame: hats/glasses on the face, neckwear on the chest, back items from behind
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)], set: [V(1.5, 1.5, 3.6), V(0, 0.8, 0)] }[id === 'tutu' || id === 'mertail' ? 'tutu' : slot];
+    const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)], set: [V(1.5, 1.5, 3.6), V(0, 0.8, 0)], couple: [V(0.9, 1.45, 3.8), V(0, 0.85, 0)], body: [V(1.0, 1.25, 3.3), V(0, 0.6, 0)] }[id === 'tutu' || id === 'mertail' ? 'tutu' : slot];
     cam.position.copy(shot[0]); cam.lookAt(shot[1]);
     r.render(sc, cam);
     const url = r.domElement.toDataURL('image/png');
@@ -238,9 +244,33 @@ export class ThreeView {
 
   setOutfit(who, outfit) { const c = who === 'oreo' ? this.oreo : this.pixie; if (c) dressCat(c, outfit); }
   setPlateStyle(style) { M.setPlateStyle(style); }
+  /** Board "mat" skin: b = { slab, shelf, disc, pattern?, ink?, metal? } */
+  setBoardStyle(b) {
+    if (!this.slab) return;
+    const mk = (color) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: b.metal ? 0.35 : 0.85, metalness: b.metal ? 0.55 : 0 });
+      return m;
+    };
+    this.slab.material = mk(b.slab); this.shelf.material = mk(b.shelf);
+    if (b.pattern) {
+      // draw the pattern over the board colour itself (so light ink shows on dark boards)
+      const src = patternTexture(b.pattern, b.ink || '#cccccc').image;
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      x.fillStyle = '#' + b.slab.toString(16).padStart(6, '0'); x.fillRect(0, 0, 64, 64);
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = 64; const y = tmp.getContext('2d');
+      y.drawImage(src, 0, 0); const d = y.getImageData(0, 0, 64, 64);
+      for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 245 && d.data[i + 1] > 245 && d.data[i + 2] > 245) d.data[i + 3] = 0;   // knock out the white
+      y.putImageData(d, 0, 0); x.drawImage(tmp, 0, 0);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.9, 0.9);
+      this.slab.material.color.set(0xffffff); this.slab.material.map = t;
+    }
+    for (const d of this.discs.values()) d.material.color.setHex(b.disc);
+  }
 
   setTheme(id) {
     const th = THEMES[id] || THEMES.sunset;
+    this.potted = th.pattern === 'gingham';
+    if (this.flowersWild && this.mode !== 'dress') { this.flowersWild.visible = !this.potted; this.flowersPots.visible = this.potted; }
     this.scene.background.setHex(th.bg);
     this.scene.fog.color.setHex(th.bg);
     const gm = this.ground.material;
@@ -255,8 +285,34 @@ export class ThreeView {
 
   // ---------------- menu showcase ----------------
   /** Title-screen scene: a big rainbow cake on a pedestal, Oreo & Pixie beside it, slices floating around. */
+  /** Swizzy's favourite flowers: a wild meadow (most scenes) or neat pots (picnic). */
+  buildFlowers() {
+    const wild = [], pots = [];
+    let rnd = 7; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    // meadow on the far bank of the stream, sunflowers at the back
+    for (let i = 0; i < 26; i++) { const x = -6.5 + i * 0.5 + (r() - 0.5) * 0.3; wild.push([x, STREAM_Z - 1.05 - r() * 0.35]); }
+    for (let i = 0; i < 9; i++) wild.push([-6 + i * 1.5 + (r() - 0.5) * 0.4, STREAM_Z - 1.75 - r() * 0.3, 'sunflower', 1.1]);
+    // beside the cats on the near bank
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) wild.push([sx * (2.75 + i * 0.32), -BD / 2 - 0.35 - (i % 2) * 0.3]);
+    // down both sides of the board, and around the tray
+    for (const sx of [-1, 1]) for (let i = 0; i < 12; i++) wild.push([sx * (BW / 2 + 0.35 + r() * 1.3), -BD / 2 + i * 0.85 + r() * 0.3]);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) wild.push([sx * (2.85 + i * 0.3), TRAY_Z + 0.35 - i * 0.25]);
+    // picnic: tidy pots in rows instead
+    for (let i = 0; i < 13; i++) pots.push([-6 + i * 1.0, STREAM_Z - 1.2]);
+    for (const sx of [-1, 1]) { pots.push([sx * 2.95, -BD / 2 - 0.45], [sx * 3.35, -BD / 2 - 0.1]); for (let i = 0; i < 6; i++) pots.push([sx * (BW / 2 + 0.45), -BD / 2 + 0.6 + i * 1.5]); pots.push([sx * 2.95, TRAY_Z + 0.3]); }
+    this.flowersWild = F.patch(wild, GROUND_Y, { seed: 3, size: 1.4 });
+    this.flowersPots = F.patch(pots, GROUND_Y, { pots: true, seed: 1, size: 1.35 });
+    this.flowersPots.visible = false;
+    for (const f of [this.flowersWild, this.flowersPots]) { this.scene.add(f); this.outdoor.push(f); }
+  }
+
   buildShowcase() {
     const g = (this.showcase = new THREE.Group());
+    // a ring of flowers around the title cake
+    const ring = [];
+    for (let i = 0; i < 14; i++) { const a = Math.PI * (0.05 + 0.9 * i / 13); ring.push([Math.cos(a) * 3.1, -0.4 - Math.sin(a) * 1.4 + 0.2 * (i % 2)]); }
+    for (const sx of [-1, 1]) ring.push([sx * 2.9, 2.3, 'hydrangea'], [sx * 3.3, 1.7, 'sunflower'], [sx * 2.6, 2.9, 'tulip'], [sx * 3.4, 2.7, 'lily']);
+    g.add(F.patch(ring, GROUND_Y, { seed: 5, size: 1.5 }));
     g.position.set(0, GROUND_Y, 0.8);
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 40), M.mat(0xfff4e6, { gloss: true }));
     ped.position.y = 0.25; ped.castShadow = ped.receiveShadow = true;
@@ -419,8 +475,9 @@ export class ThreeView {
     // both cats tapped close together, or a lucky tap: a duet
     const ou = other.userData;
     const recentOther = now - (ou.lastTap || 0) < 900;
-    if (this.mode !== 'dress' && !ou.act && !ou.busy && (recentOther || Math.random() < 0.15)) {
-      const duets = CAT_ACTS.duet.filter((d) => this.mode !== 'menu' || !d.walk);
+    const duetOk = this.mode !== 'dress' || (this.dressWho === 'both' && recentOther);
+    if (duetOk && !ou.act && !ou.busy && (recentOther || (this.mode !== 'dress' && Math.random() < 0.15))) {
+      const duets = CAT_ACTS.duet.filter((d) => (this.mode !== 'menu' && this.mode !== 'dress') || !d.walk);
       return this.playAct(cat, pickAct(duets, u, 'lastDuet'), other);
     }
     this.playAct(cat, pickAct(list, u, 'lastAct')).then(() => {
@@ -538,6 +595,7 @@ export class ThreeView {
   setMode(mode, who) {
     this.mode = mode;
     this.outdoor?.forEach((o) => { o.visible = mode !== 'dress'; });
+    if (mode !== 'dress' && this.flowersWild) { this.flowersWild.visible = !this.potted; this.flowersPots.visible = !!this.potted; }
     if (this.dressSet) this.dressSet.visible = mode === 'dress';
     if (mode === 'dress') return this.enterDress(who || 'pixie');
     this.cats.forEach((c) => { c.visible = true; });
@@ -564,15 +622,16 @@ export class ThreeView {
     if (!this.dressSet) this.buildDressSet();
     this.dressSet.visible = true;
     this.boardGroup.visible = false; this.showcase.visible = false;
+    const both = who === 'both';
     const cat = who === 'oreo' ? this.oreo : this.pixie;
     this.cats.forEach((c) => {
-      c.visible = c === cat;
-      const p = new THREE.Vector3(0, GROUND_Y, 0);
+      c.visible = both || c === cat;
+      const p = new THREE.Vector3(both ? (c === this.pixie ? -0.8 : 0.8) : 0, GROUND_Y, 0);
       c.position.copy(p); c.userData.spot = p.clone();
-      c.scale.setScalar(1); c.userData.baseScale = 1; c.rotation.y = 0;
+      c.scale.setScalar(1); c.userData.baseScale = 1; c.rotation.y = both ? (c === this.pixie ? 0.25 : -0.25) : 0;
     });
     this.resize();
-    cat.userData.look = this.camera.position.clone();
+    this.cats.forEach((c) => { c.userData.look = this.camera.position.clone(); });
   }
   /** The dressing-room set: striped wallpaper, a lit vanity mirror, dressing table, clothes rail and a rug. */
   buildDressSet() {
@@ -638,19 +697,37 @@ export class ThreeView {
     cyl(0.2, 0.15, 0.35, 0xffffff, [-1.3, Y + 0.17, WALL + 0.35]); [0, 1, 2, 3, 4].forEach((k) => { const a = k / 5 * Math.PI * 2; const leaf = ball(0.1, 0x3bb273, [-1.3 + Math.cos(a) * 0.1, Y + 0.5 + (k % 2) * 0.12, WALL + 0.35 + Math.sin(a) * 0.1], [0.6, 1.5, 0.6]); leaf.rotation.z = Math.cos(a) * 0.5; });
     box(0.7, 0.55, 0.05, 0xffc93c, [1.55, Y + 2.85, WALL + 0.04], { metalness: 0.5, roughness: 0.35 }); box(0.58, 0.43, 0.02, 0xbfe6f5, [1.55, Y + 2.85, WALL + 0.075]);
     for (const sx of [-1, 1]) { ball(0.07, 0xffffff, [1.55 + sx * 0.09, Y + 2.78, WALL + 0.09], [1.3, 0.8, 0.3]); const n = cyl(0.015, 0.015, 0.14, 0xffffff, [1.55 + sx * 0.05, Y + 2.88, WALL + 0.09]); n.rotation.z = sx * 0.4; }
+    // flowers: bouquets on the table, pots on the floor
+    const fl = new THREE.Group();
+    const put = (o, p, sc = 1) => { o.position.set(...p); o.scale.setScalar(sc); fl.add(o); };
+    put(F.bouquet(['tulip', 'lily', 'tulip', 'gardenia', 'tulip'], 0, 0xff8fb1), [TX + 0.32, Y + 1.11, WALL + 0.28], 1.1);
+    put(F.potted('orchid', 0, 0xffffff), [-3.2, Y, WALL + 1.6], 1.6);
+    put(F.potted('hydrangea', 1, 0x8fd0ff), [-1.6, Y, WALL + 1.75], 1.5);
+    put(F.potted('sunflower', 0, 0xffd23f), [3.55, Y, WALL + 1.2], 1.5);
+    put(F.potted('lily', 2, 0xff8fb1), [1.25, Y, WALL + 1.9], 1.4);
+    put(F.potted('hydrangea', 0, 0xb48cff), [3.3, Y, WALL + 2.4], 1.5);
+    put(F.potted('gardenia', 0, 0xffffff), [-2.9, Y, WALL + 2.7], 1.5);
+    g.add(F.bake(fl));
     // warm key light from the mirror bulbs
     const warm = new THREE.PointLight(0xffd9a8, 1.2, 8); warm.position.set(0, Y + 2.2, WALL + 1.2); g.add(warm);
     g.visible = false;
   }
 
   /** Drag to turn the dressed cat round. */
+  dressCats() { return this.dressWho === 'both' ? this.cats : [this.dressWho === 'oreo' ? this.oreo : this.pixie]; }
   spinDress(dx) {
-    const cat = this.dressWho === 'oreo' ? this.oreo : this.pixie;
-    if (cat && this.mode === 'dress') cat.rotation.y += dx * 0.012;
+    if (this.mode === 'dress') this.dressCats().forEach((c) => { c.rotation.y += dx * 0.012; });
   }
   /** A random trick, for the dressing room's "pose" button; small = a quick happy wiggle after trying something on. */
-  poseDress(small) {
-    const cat = this.dressWho === 'oreo' ? this.oreo : this.pixie;
+  poseDress(small, only) {
+    const list = this.dressCats().filter((c) => !only || c === (only === 'oreo' ? this.oreo : this.pixie));
+    if (list.length > 1) {
+      if (small) { list.forEach((c) => this.poseDress(true, c === this.oreo ? 'oreo' : 'pixie')); return; }
+      if (list.some((c) => c.userData.act || c.userData.busy)) return;
+      const duets = CAT_ACTS.duet.filter((d) => !d.walk);
+      return this.playAct(this.pixie, pickAct(duets, this.pixie.userData, 'lastDuet'), this.oreo);
+    }
+    const cat = list[0];
     if (!cat || cat.userData.act || cat.userData.busy) return;
     if (small) {
       this.squash(cat, 0.18, 0.6);
@@ -673,7 +750,8 @@ export class ThreeView {
 
     const top = 1 - (2 * this.insets.top) / h;
     const bottom = -1 + (2 * this.insets.bottom) / h;
-    const pts = this.mode === 'dress' ? [[-1.6, GROUND_Y, 0.9], [1.6, GROUND_Y, 0.9], [-1.6, 2.2, 0], [1.6, 2.2, 0], [0, 2.75, -2.3]].map((p) => new THREE.Vector3(...p)) : (this.mode === 'menu'
+    const dw = this.dressWho === 'both' ? 2.3 : 1.6;
+    const pts = this.mode === 'dress' ? [[-dw, GROUND_Y, 0.9], [dw, GROUND_Y, 0.9], [-dw, 2.2, 0], [dw, 2.2, 0], [0, 2.75, -2.3]].map((p) => new THREE.Vector3(...p)) : (this.mode === 'menu'
       ? [[-2.5, 0, -0.6], [2.5, 0, -0.6], [-2.5, 0, 2.2], [2.5, 0, 2.2], [0, 3.0, 0.3], [0, -0.3, 2.4]]
       : [[-BW / 2 - 0.1, 0, -BD / 2], [BW / 2 + 0.1, 0, -BD / 2], [-BW / 2 - 0.1, 0, TRAY_Z + 0.8], [BW / 2 + 0.1, 0, TRAY_Z + 0.8],
         [-1.65, 1.35, -BD / 2 - 0.55], [1.65, 1.35, -BD / 2 - 0.55]]

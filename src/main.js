@@ -15,7 +15,7 @@ import { defaultSave } from './core/storage.js';
 import { gameOverPanel, cakeBookPanel, recordsPanel, confirmPanel } from './ui/panels.js';
 import { openShop } from './ui/shop.js';
 import { THEMES } from './view/three/ThreeView.js';
-import { PLATES, cleanOutfit } from './content/cosmetics.js';
+import { PLATES, BOARDS, cleanOutfit } from './content/cosmetics.js';
 import { createDressRoom } from './ui/dressroom.js';
 
 const stage = document.getElementById('stage');
@@ -28,6 +28,7 @@ function applyCosmetics() {
   const c = save.cosmetics;
   view.setOutfit('oreo', cleanOutfit('oreo', c.oreo)); view.setOutfit('pixie', cleanOutfit('pixie', c.pixie));
   view.setPlateStyle(PLATES.find((p) => p.id === c.plate) || PLATES[0]);
+  view.setBoardStyle(BOARDS.find((b) => b.id === c.board) || BOARDS[0]);
 }
 
 document.body.classList.toggle('comic', save.settings.style === 'comic');
@@ -60,7 +61,7 @@ const menu = createMenu(ui, {
   onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn }),
+  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn }),
   onSettings: () => show('settings'),
 });
 const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });

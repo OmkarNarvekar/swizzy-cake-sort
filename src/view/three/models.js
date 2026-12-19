@@ -325,11 +325,12 @@ export function makeCat({ fur, white = 0xfdfaf5, patch = null, earTip = null, ta
   const mouth = part(G.ball, 0x5a2030, [0.07, 0.055, 0.03], [0, -0.21, 0.36], head, undefined, false); mouth.visible = false;
   const tongue = part(G.ball, 0xff7a9a, [0.045, 0.05, 0.025], [0, -0.25, 0.37], head, undefined, false); tongue.visible = false;
   const blush = [-1, 1].map((sx) => { const b = part(G.ball, 0xff8fb1, [0.085, 0.05, 0.02], [sx * 0.24, -0.08, 0.33], head, undefined, false); b.visible = false; return b; });
-  const slot = { head: new THREE.Group(), face: new THREE.Group(), neck: new THREE.Group(), back: new THREE.Group() };   // wardrobe anchors
+  const slot = { body: new THREE.Group(), head: new THREE.Group(), face: new THREE.Group(), neck: new THREE.Group(), back: new THREE.Group() };   // wardrobe anchors
   slot.head.position.set(0, 0.36, 0); head.add(slot.head);
   slot.face.position.set(0, 0.05, 0.36); head.add(slot.face);
   slot.neck.position.set(0, 0.86, 0.12); rig.add(slot.neck);
   slot.back.position.set(0, 0.68, -0.36); rig.add(slot.back);
+  rig.add(slot.body);
   // whiskers
   [-1, 1].forEach((sx) => [0, 1].forEach((k) => {
     const w = part(G.cyl, 0xffffff, [0.006, 0.22, 0.006], [sx * 0.24, -0.12 - k * 0.04, 0.33], head, undefined, false);
