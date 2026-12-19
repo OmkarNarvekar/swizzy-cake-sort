@@ -73,18 +73,26 @@ async function startRun(mode) {
   view.reset();
   run = createRun({ save, mode, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
   hud.reset(save);
+  overShown = false;
   show('game');
   await play(run.start());
 }
 
-async function play(beats) {
-  busy = true;
-  for (const b of beats) {
-    await Promise.all([view.beat(b), hud.beat(b)]);
-  }
-  busy = false;
-  if (run?.state.over) onOver();
+// Beats animate in order through a queue, so the player can keep dragging
+// while the previous cascade is still playing out (the rules are already resolved).
+let queue = Promise.resolve();
+let pending = 0;
+function play(beats) {
+  pending++; busy = true;
+  queue = queue.then(async () => {
+    for (const b of beats) await Promise.all([view.beat(b), hud.beat(b)]);
+  }).catch((e) => console.error(e)).finally(() => {
+    pending--; busy = pending > 0;
+    if (!busy && run?.state.over && !overShown) { overShown = true; onOver(); }
+  });
+  return queue;
 }
+let overShown = false;
 
 async function onOver() {
   sfx.play('lose');
@@ -94,7 +102,7 @@ async function onOver() {
   const summary = canRevive ? previewSummary() : run.finish();
   gameOverPanel(ui, summary, {
     canRevive,
-    onRevive: async () => { const beats = run.revive(); view.cats.forEach((c) => { c.userData.mood = 'idle'; }); if (beats) await play(beats); },
+    onRevive: async () => { const beats = run.revive(); overShown = false; view.cats.forEach((c) => { c.userData.mood = 'idle'; }); if (beats) await play(beats); },
     onAgain: () => { if (canRevive) run.finish(); startRun(run.state.mode); },
     onMenu: () => { if (canRevive) run.finish(); endRun(false); },
   });
@@ -146,8 +154,8 @@ async function boosterCell(cell) {
 attachInput(stage, {
   down(x, y) {
     sfx.unlock();
-    if (screen !== 'game' || !run || busy || run.state.over) return;
-    if (armed) { boosterCell(view.pickCell(x, y)); return; }
+    if (screen !== 'game' || !run || run.state.over) return;
+    if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
     if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); }
   },
@@ -174,6 +182,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 show('menu');
+window.__swizzy = { view, save, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');
 window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } });
 document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });

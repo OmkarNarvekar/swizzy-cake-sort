@@ -28,20 +28,20 @@ export class ThreeView {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = 1.0;
     container.appendChild(r.domElement);
 
     const scene = (this.scene = new THREE.Scene());
-    scene.background = new THREE.Color(0xfbeedd);
-    scene.fog = new THREE.Fog(0xfbeedd, 26, 60);
+    scene.background = new THREE.Color(0x24505a);
+    scene.fog = new THREE.Fog(0x24505a, 26, 60);
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
     this.camTarget = new THREE.Vector3(0, 0, 0.4);
     this.camBase = new THREE.Vector3();
     this.shake = 0;
 
-    scene.add(new THREE.HemisphereLight(0xfff6ea, 0xc9a98a, 1.35));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+    scene.add(new THREE.HemisphereLight(0xfff3e6, 0x5a3e34, 1.15));
+    const sun = new THREE.DirectionalLight(0xfff8ef, 2.4);
     sun.position.set(3.5, 11, 6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -67,11 +67,11 @@ export class ThreeView {
   // ---------------- scenery ----------------
   buildScenery() {
     const s = this.scene;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.mat(0xf6e2c8, { roughness: 1 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.mat(0x2b5d66, { roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
     s.add(ground);
 
-    const slab = M.makeSlab(BW, BD, 0.14, 0xd99a62);
+    const slab = M.makeSlab(BW, BD, 0.14, 0xc0743a);
     slab.position.y = -0.2;
     s.add(slab);
     this.discs = new Map();
@@ -80,12 +80,12 @@ export class ThreeView {
       d.position.copy(cellPos(c, r)); d.position.y = 0.004;
       s.add(d); this.discs.set(key([c, r]), d);
     }
-    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0xe8b47f);
+    const shelf = M.makeSlab(5.1, 1.55, 0.08, 0xa8602e);
     shelf.position.set(0, -0.16, TRAY_Z);
     s.add(shelf);
 
     // stream for swan boats
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), M.mat(0x8fd8ea, { roughness: 0.25, metalness: 0.05 }));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), M.mat(0x6fd3e6, { roughness: 0.25, metalness: 0.05 }));
     water.rotation.x = -Math.PI / 2; water.position.set(0, GROUND_Y + 0.01, STREAM_Z);
     s.add(water);
     this.ripples = [];
@@ -165,6 +165,8 @@ export class ThreeView {
       target.addScaledVector(up, shift * visH / 2);
     }
     this.camTarget.copy(target);
+    const dist = cam.position.distanceTo(target);
+    this.scene.fog.near = dist * 1.4; this.scene.fog.far = dist * 3.2;
     this.camBase.copy(cam.position);
   }
 
@@ -203,7 +205,7 @@ export class ThreeView {
   highlight(cell, mode = 'ok') {
     for (const [k, d] of this.discs) {
       const on = cell && k === key(cell);
-      d.material.color.setHex(on ? (mode === 'ok' ? 0xfff2a8 : mode === 'pick' ? 0xb8f0ff : 0xffc2c2) : 0xf7e6cc);
+      d.material.color.setHex(on ? (mode === 'ok' ? 0xffd35c : mode === 'pick' ? 0x6fe3ff : 0xff6b6b) : 0x8a4e25);
       d.scale.setScalar(on ? 1.06 : 1);
     }
   }
@@ -322,10 +324,10 @@ export class ThreeView {
       const tgtRot = M.slotAngle(b.toOrder.indexOf(id));
       const rf = nearAngle(rotFrom, tgtRot);
       const fx = sl.rotation.x, fz = sl.rotation.z;
-      const delay = k * 0.075 * speed;
+      const delay = k * 0.06 * speed;
       setTimeout(() => sfx.play('hop', { i: k + (this.chain % 4) }), delay * 1000);
       return tween({
-        dur: 0.34 * speed, delay, ease: ease.inOutSine,
+        dur: 0.28 * speed, delay, ease: ease.inOutSine,
         onUpdate: (t) => {
           sl.position.set(lerp(from.x, 0, t), lerp(from.y, 0, t) + Math.sin(Math.PI * t) * 0.85, lerp(from.z, 0, t));
           sl.rotation.set(lerp(fx, 0, t), lerp(rf, tgtRot, t), lerp(fz, 0, t));

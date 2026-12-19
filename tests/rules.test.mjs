@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBoard, makePlate } from '../src/game/board.js';
+import { resolve } from '../src/game/rules.js';
+import { createRun } from '../src/game/run.js';
+import { defaultSave } from '../src/core/storage.js';
+
+const P = (...fs) => makePlate(fs.map((f) => ({ f })));
+
+test('merge completes cake', () => {
+  const b = createBoard(4, 5);
+  b.set(0, 0, P('a', 'a', 'a'));
+  b.set(1, 0, P('a', 'a', 'a'));
+  const { beats } = resolve(b, [[1, 0]], 6);
+  assert.equal(beats.filter((x) => x.type === 'complete').length, 1);
+  assert.equal(b.get(0, 0), null); assert.equal(b.get(1, 0), null);
+});
+
+test('exchange sorts two mixed plates', () => {
+  const b = createBoard(4, 5);
+  b.set(0, 0, P('a', 'a', 'b'));
+  b.set(1, 0, P('b', 'b', 'a'));
+  resolve(b, [[1, 0]], 6);
+  const flav = (p) => [...new Set(p.slices.map((s) => s.f))];
+  assert.equal(flav(b.get(0, 0)).length, 1);
+  assert.equal(flav(b.get(1, 0)).length, 1);
+});
+
+test('cascade terminates on a busy board', () => {
+  const b = createBoard(4, 5);
+  const fs = ['a', 'b', 'c', 'd'];
+  b.forEach((_, c, r) => b.set(c, r, P(fs[(c + r) % 4], fs[(c + r + 1) % 4], fs[(c + 2 * r) % 4])));
+  const { steps } = resolve(b, [[1, 1]], 6);
+  assert.ok(steps < 200, 'steps ' + steps);
+  let total = 0; b.forEach((p) => { if (p) { total += p.slices.length; assert.ok(p.slices.length <= 6); } });
+});
+
+test('cannot place on occupied cell, and full random runs end cleanly', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const save = defaultSave();
+    const run = createRun({ save, seed });
+    run.start();
+    assert.ok(run.tryPlace(0, 0, 0));
+    assert.equal(run.tryPlace(1, 0, 0), null);
+    let moves = 0;
+    while (!run.state.over && moves < 2000) {
+      const i = run.tray.findIndex(Boolean);
+      const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r]));
+      const [c, r] = cells[(seed * 7 + moves) % cells.length];
+      assert.ok(run.tryPlace(i, c, r), 'legal move rejected');
+      moves++;
+    }
+    assert.ok(run.state.over, 'run never ended');
+    const sum = run.finish();
+    assert.ok(sum.score >= 0 && save.history && Object.keys(save.history).length === 1);
+  }
+});
+
+test('boosters: hammer frees a cell, revive works once', () => {
+  const save = defaultSave(); save.coins = 1000;
+  const run = createRun({ save, seed: 5 });
+  run.start();
+  run.tryPlace(0, 0, 0);
+  const h = run.useBooster('hammer', { at: [0, 0] });
+  assert.ok(h && run.board.get(0, 0) === null);
+  while (!run.state.over) { const i = run.tray.findIndex(Boolean); const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r])); run.tryPlace(i, ...cells[0]); }
+  assert.ok(run.canRevive());
+  assert.ok(run.revive());
+  assert.equal(run.state.over, false);
+  assert.equal(run.board.emptyCount() >= 3, true);
+});

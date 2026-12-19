@@ -201,7 +201,7 @@ export function makeSlab(w, d, h, color) {
 }
 
 export function makeCellDisc() {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(0.54, 36), new THREE.MeshStandardMaterial({ color: 0xf7e6cc, roughness: 0.9 }));
+  const m = new THREE.Mesh(new THREE.CircleGeometry(0.54, 36), new THREE.MeshStandardMaterial({ color: 0x8a4e25, roughness: 0.9 }));
   m.rotation.x = -Math.PI / 2;
   m.receiveShadow = true;
   return m;
