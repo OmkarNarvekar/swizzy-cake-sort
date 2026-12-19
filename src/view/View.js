@@ -1,0 +1,24 @@
+/**
+ * The renderer contract. Any visual style (3D now, flat comic-book later) implements this.
+ * Game rules never touch the renderer; main.js feeds it "beats" from src/game/run.js.
+ *
+ * @typedef {Object} View
+ * @property {(container: HTMLElement) => void} init
+ * @property {() => void} reset                          clear board + tray for a new run
+ * @property {(beat: object) => Promise<void>} beat      animate one beat (place/transfer/complete/clear/wild/egg/letter/fever/smash/swap/tray/state/over)
+ * @property {(beats: object[]) => Promise<void>} play
+ * @property {(x:number, y:number) => number|null} trayHit      screen px -> tray slot
+ * @property {(i:number) => boolean} startDrag
+ * @property {(x:number, y:number) => void} dragTo
+ * @property {() => ([number,number]|null)} endDrag              cell under the dragged plate
+ * @property {(i:number) => void} dropBack
+ * @property {(x:number, y:number) => ([number,number]|null)} pickCell
+ * @property {(cell: [number,number]|null, mode?: 'ok'|'bad'|'pick') => void} highlight
+ * @property {(at:[number,number]) => {x:number,y:number}} screenPos   for DOM effects (letters flying to the sign)
+ * @property {(who:'oreo'|'pixie') => {x:number,y:number}} catScreenPos
+ * @property {(top:number, bottom:number) => void} setInsets           px reserved by the HUD
+ * @property {(on:boolean) => void} fever
+ * @property {(dt:number) => void} update
+ * @property {() => void} render
+ */
+export { ThreeView as DefaultView } from './three/ThreeView.js';
