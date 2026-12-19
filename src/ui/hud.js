@@ -1,5 +1,5 @@
 // In-run HUD: neon SWIZZY sign scoreboard, score, coins, boosters, floating text.
-import { h, createSign, coinIco, toast } from './dom.js';
+import { h, createSign, coinIco, toast, withCoins } from './dom.js';
 import { CONFIG } from '../content/config.js';
 import { FLAVOUR, STAMPS } from '../content/flavours.js';
 import { tween, ease } from '../core/tween.js';
@@ -26,6 +26,21 @@ const BOOSTERS = [
 
 const BURSTS = ['POW!', 'BAM!', 'WHAM!', 'KAPOW!', 'ZOK!', 'KA-BOOM!'];
 
+/** Every 10th SWIZZY: a little note, with hearts. Tap (or wait) to close. */
+function loveNote(root, n) {
+  return new Promise((done) => {
+    sfx.play('tada');
+    const hearts = h('div', { class: 'ln-hearts' }, ...Array.from({ length: 14 }, (_, i) => h('span', { style: `left:${(i * 7.3 + 3) % 96}%;animation-delay:${(i % 7) * 0.22}s;font-size:${18 + (i % 4) * 8}px` }, i % 3 ? '💗' : '💕')));
+    const card = h('div', { class: 'ln-card' }, h('div', { class: 'ln-big' }, "You're my favourite girl :)"), h('div', { class: 'ln-small' }, `SWIZZY × ${n}`));
+    const el = h('div', { class: 'love-note' }, hearts, card);
+    root.append(el);
+    let t = 0;
+    const close = () => { clearTimeout(t); el.classList.add('out'); setTimeout(() => { el.remove(); done(); }, 350); };
+    el.addEventListener('pointerdown', close, { once: true });
+    t = setTimeout(close, 5000);
+  });
+}
+
 export function createHud(root, { onBooster, onHome, getView }) {
   const sign = createSign(new Array(6).fill(false));
   const score = h('div', { class: 'score' }, '0');
@@ -50,7 +65,7 @@ export function createHud(root, { onBooster, onHome, getView }) {
   let lit = new Array(6).fill(false), feverOn = false;
 
   function fx(text, x, y, cls = '', rise = 70, dur = 0.9) {
-    const el = h('div', { class: 'fx ' + cls, style: `left:${x}px;top:${y}px` }, text);
+    const el = h('div', { class: 'fx ' + cls, style: `left:${x}px;top:${y}px` }, withCoins(text));
     wrap.append(el);
     tween({ dur, ease: ease.outCubic, onUpdate: (k) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI)})`; el.style.opacity = k > 0.7 ? (1 - k) / 0.3 : 1; } }).then(() => el.remove());
   }
@@ -134,6 +149,9 @@ export function createHud(root, { onBooster, onHome, getView }) {
           }, 120);
           if (b.gold) setTimeout(() => fx('🦢 GOLDEN SWAN! +' + CONFIG.coins.gold, window.innerWidth / 2, window.innerHeight * 0.45, 'big', 60, 1.6), 200);
           sfx.play('coin');
+          if (b.rare) setTimeout(() => fx(`✨ RARE CAKE! ${FLAVOUR[b.f].name} +${CONFIG.rare.coins} 🪙`, window.innerWidth / 2, window.innerHeight * 0.42, 'big', 60, 2), 250);
+          if (b.bday) setTimeout(() => fx('🎂 Happy Birthday, Swizzy! 🎂', window.innerWidth / 2, window.innerHeight * 0.42, 'big', 60, 2), 250);
+          if (b.rare || b.bday) sfx.play('tada');
           if (b.firstBake) this.toast(`New in your Cake Book: ${FLAVOUR[b.f].name}!`);
           break;
         }
@@ -157,6 +175,21 @@ export function createHud(root, { onBooster, onHome, getView }) {
           if (b.hat) setTimeout(() => this.toast('Oreo found a cake hat 🎩'), 1200);
           break;
         }
+        case 'rescue': {
+          const name = b.who === 'oreo' ? 'Oreo' : 'Pixie';
+          fx(`🐾 ${name} to the rescue!`, window.innerWidth / 2, window.innerHeight * 0.42, 'big', 50, 1.8);
+          break;
+        }
+        case 'happy': {
+          const cp = view.catScreenPos(b.who);
+          fx('💗 So happy! 💗', cp.x, cp.y, 'combo', 60, 1.6);
+          this.toast(b.text);
+          break;
+        }
+        case 'season':
+          if (b.id === 'birthday') fx('🎂 Happy Birthday, Swizzy! 🎂', window.innerWidth / 2, window.innerHeight * 0.4, 'big', 40, 2.4);
+          break;
+        case 'love': await loveNote(wrap, b.n); break;
         case 'newFlavour': this.toast(`New cake joins: ${FLAVOUR[b.f].name}`); break;
         case 'twist': if (b.first) this.toast(TWIST_INTRO[b.kind]); break;
         case 'tileGone': {

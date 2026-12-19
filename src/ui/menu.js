@@ -2,16 +2,23 @@
 import { h, createSign, coinIco } from './dom.js';
 import { icon } from './icons.js';
 import { sfx } from '../core/audio.js';
+import { claimable } from '../game/diary.js';
+import { seasonOf } from '../content/flavours.js';
 
-export function createMenu(root, { onPlay, onBook, onRecords, onShop, onSettings, getSave }) {
+const BANNER = { birthday: '🎂 Happy Birthday, Swizzy! 🎂', christmas: '🎄 Christmas cakes are in the oven! 🎄' };
+
+export function createMenu(root, { onPlay, onBook, onRecords, onShop, onSettings, onDiary, getSave }) {
   const best = h('span');
   const coins = h('span');
   const btn = (cls, label, fn) => h('button', { class: 'btn ' + cls, onclick: () => { sfx.unlock(); sfx.play('button'); fn(); } }, label);
   const gear = h('button', { class: 'icon-btn top-right', 'aria-label': 'Settings', onclick: () => { sfx.unlock(); sfx.play('button'); onSettings(); } }, icon('gear', 28));
+  const diaryBtn = btn('light small', h('span', {}, '📔 Cake Diary'), onDiary);
+  const banner = h('div', { class: 'season-banner' });
   const el = h('div', { class: 'screen menu' }, gear,
-    h('div', { class: 'title' }, createSign().el, h('div', { class: 'sub' }, 'CAKE SORT')),
+    h('div', { class: 'title' }, createSign().el, h('div', { class: 'sub' }, 'CAKE SORT'), banner),
     h('div', { class: 'stack' },
       btn('mega', h('span', {}, icon('play', 44), ' PLAY'), onPlay),
+      diaryBtn,
       h('div', { class: 'row3' }, btn('light small', h('span', {}, icon('book', 22), ' Cakes'), onBook), btn('light small', h('span', {}, icon('trophy', 22), ' Records'), onRecords), btn('light small', h('span', {}, icon('shop', 22), ' Shop'), onShop)),
       h('div', { class: 'meta' }, h('span', {}, icon('trophy', 22), ' ', best), h('span', { class: 'coins' }, coinIco(), coins)),
     ),
@@ -21,6 +28,10 @@ export function createMenu(root, { onPlay, onBook, onRecords, onShop, onSettings
     const s = getSave();
     best.textContent = s.best.toLocaleString();
     coins.textContent = s.coins;
+    diaryBtn.classList.toggle('badge-dot', claimable(s));
+    const season = seasonOf();
+    banner.textContent = BANNER[season] || '';
+    banner.style.display = season ? '' : 'none';
   }
   root.append(el);
   return { el, refresh, show(v) { el.style.display = v ? '' : 'none'; if (v) refresh(); } };

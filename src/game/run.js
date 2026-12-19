@@ -1,7 +1,8 @@
 // One play session (endless or daily). Owns rules, scoring, letters, coins and boosters.
 // Pure: returns beats; the caller persists `save` via onSave().
 import { CONFIG } from '../content/config.js';
-import { FLAVOURS } from '../content/flavours.js';
+import { FLAVOURS, seasonOf } from '../content/flavours.js';
+import { claimHappy, addLove, MOOD } from './moods.js';
 import { createRng, todayKey } from '../core/rng.js';
 import { createBoard, sortSlices, newId } from './board.js';
 import { resolve } from './rules.js';
@@ -18,7 +19,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const spawner = createSpawner(rng);
   const board = createBoard(CONFIG.board.cols, CONFIG.board.rows);
   const letters = createLetters();
-  const st = { mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
+  const st = { rescued: false, coinBoost: 0, mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
   let tray = [];
   let pendingWild = 0;   // sundae slices owed from thawed frosted cells
   let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
@@ -27,14 +28,19 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const seen = (save.seenTwists ||= {});
 
   // Oreo & Pixie always spawn; the others rotate through a sliding window so new cakes keep appearing.
-  const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg);
+  const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg && !f.rare && !f.season);
+  const RARE = FLAVOURS.filter((f) => f.rare);
+  const season = seasonOf();
+  const SEASONAL = FLAVOURS.filter((f) => f.season && f.season === season);
+  let rareDue = null;   // { f, left }: slices of a rare visitor still to hand out
   const rotations = () => Math.floor(st.cakes / CONFIG.flavourEvery);
   const activeFlavours = () => {
     const k = CONFIG.startFlavours - EGGS.length + rotations();
     const win = Math.min(k, CONFIG.maxActive - EGGS.length);
     const out = [];
     for (let i = k - win; i < k; i++) out.push(OTHERS[i % OTHERS.length].id);
-    return [...EGGS.map((f) => f.id), ...out];
+    // Seasonal cakes take over the oldest rotating slots, so the mix doesn't get harder.
+    return [...EGGS.map((f) => f.id), ...SEASONAL.map((f) => f.id), ...out.slice(SEASONAL.length)];
   };
 
   function letterSlices() {
@@ -61,6 +67,15 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
 
   function refill() {
     tray = spawner.tray(spawnCtx());
+    // Rare visitor: now and then a plate of a rare cake drops in, and the next trays bring the rest of it.
+    if (rareDue) {
+      const p = tray.find((q) => !q.special && q.slices.length < CONFIG.plateSize && !q.slices.some((s) => s.tag));
+      if (p) { p.slices.push({ f: rareDue.f }); if (--rareDue.left <= 0) rareDue = null; }
+    } else if (st.cakes >= CONFIG.rare.from && rng() < CONFIG.rare.chance) {
+      const f = rng.pick(RARE).id;
+      tray[rng.int(tray.length)] = spawner.fresh([f], CONFIG.rare.start);
+      rareDue = { f, left: CONFIG.plateSize - CONFIG.rare.start };
+    }
     for (const p of tray) {
       if (!pendingWild) break;
       if (p.special === 'cherry' || p.slices.some((s) => s.tag)) continue;
@@ -201,6 +216,10 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       let coins = CONFIG.coins.cake + CONFIG.coins.comboStep * (st.combo - 1);
       if (b.tags.some((t) => t.tag === 'gold')) { coins += CONFIG.coins.gold; b.gold = true; b.firstGold = stamp('gold'); save.stats.golds++; }
       if (feverOn) coins *= 2;
+      if (st.coinBoost > 0) { coins *= 2; st.coinBoost--; }
+      const fl0 = FLAVOURS.find((f) => f.id === b.f);
+      if (fl0?.rare) { coins += CONFIG.rare.coins; b.rare = true; b.firstRare = stamp('rare'); st.score += CONFIG.rare.points; }
+      if (fl0?.season === 'birthday') { coins += CONFIG.rare.bday; b.bday = true; stamp('bday'); }
       b.coins = coins;
       st.score += b.points;
       addCoins(coins);
@@ -225,6 +244,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
 
       const flav = FLAVOURS.find((f) => f.id === b.f);
       if (flav?.egg) {
+        addLove(save, flav.egg, MOOD.bake);
         const egg = { type: 'egg', who: flav.egg, at: b.at, first: stamp('egg:' + flav.egg) };
         if (flav.egg === 'oreo' && rng() < CONFIG.oreoHatChance) { egg.hat = true; stamp('egg:hat'); }
         out.push(egg);
@@ -240,6 +260,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         if (res.spelled) {
           st.spelled++; st.mult++; st.fever = CONFIG.feverPlacements;
           save.stats.swizzys++;
+          if (save.stats.swizzys % CONFIG.loveEvery === 0) { stamp('love'); out.push({ type: 'love', n: save.stats.swizzys }); }
           stamp('swizzy'); if (st.spelled === 3) stamp('fever3');
           addCoins(CONFIG.coins.swizzy);
           letters.reset();
@@ -284,17 +305,44 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       for (const p of tray) if (p?.special) introduce(p.special, beats);
     }
     beats.push(snapshot());
-    if (isOver()) { st.over = true; beats.push({ type: 'over' }); }
+    const ov = isOver();
+    if (ov === 'rescue') { rescue(beats); beats.push(snapshot()); }
+    else if (ov) { st.over = true; beats.push({ type: 'over' }); }
     onSave();
     return beats;
   }
 
-  function isOver() { return board.emptyCount() === 0 && tray.some(Boolean); }
+  function isOver() {
+    if (board.emptyCount() !== 0 || !tray.some(Boolean)) return false;
+    return !st.rescued ? 'rescue' : true;
+  }
+
+  /** Once per run, when the board jams, a cat swipes a couple of plates away for free. */
+  function rescue(beats) {
+    st.rescued = true;
+    const who = rng() < 0.5 ? 'oreo' : 'pixie';
+    stamp('rescue');
+    const plates = [];
+    board.forEach((p, c, r) => p && !p.boxed && plates.push({ c, r, k: new Set(p.slices.map((s) => s.f)).size * 10 + p.slices.length }));
+    plates.sort((a, b) => b.k - a.k);
+    beats.push({ type: 'rescue', who });
+    for (const { c, r } of plates.slice(0, CONFIG.rescueClears)) {
+      const p = board.get(c, r); board.set(c, r, null);
+      beats.push({ type: 'smash', at: [c, r], plateId: p.id });
+    }
+  }
 
   const api = {
     state: st, board, letters,
     get tray() { return tray; },
-    start() { return [refill(), snapshot()]; },
+    start() {
+      const happy = claimHappy(save).map((b) => ({ type: 'happy', ...b }));
+      for (const b of happy) if (b.coinBoost) st.coinBoost += b.coinBoost;
+      const out = [refill(), ...happy];
+      if (season === 'birthday') out.push({ type: 'season', id: 'birthday' });
+      out.push(snapshot());
+      return out;
+    },
 
     /** Tap a sleepy kitten: three taps wakes her up. */
     tapTile(c, r) {

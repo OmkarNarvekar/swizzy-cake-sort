@@ -1,5 +1,5 @@
 // The secret trapdoor slot machine.
-import { h, createSign, catFace, coinIco } from './dom.js';
+import { h, createSign, catFace, coinIco, withCoins } from './dom.js';
 import { boosterIcon, icon } from './icons.js';
 import { SLOT } from '../content/slot.js';
 import { spin, spinsAvailable, useSpin } from '../game/slotlogic.js';
@@ -80,7 +80,7 @@ export function createSlot(root, { getSave, persist, onBack }) {
       const bits = [];
       if (res.prize.coins) bits.push(`+${res.prize.coins} 🪙`);
       for (const [k, v] of Object.entries(res.prize.boosters)) if (v) bits.push(`+${v} ${EMOJI[k]}`);
-      info.replaceChildren(h('div', { class: 'prize' }, p.label), bits.join('  '));
+      info.replaceChildren(h('div', { class: 'prize' }, p.label), ...withCoins(bits.join('  ')));
       const catIdx = res.reels.map((r, i) => (r === 'oreo' || r === 'pixie' || p.tier >= 2 ? i : -1)).filter((i) => i >= 0);
       catIdx.forEach((i) => reels[i].el.classList.add('win'));
       if (p.tier >= 3) {
@@ -99,7 +99,7 @@ export function createSlot(root, { getSave, persist, onBack }) {
 
   function rain(n) {
     for (let i = 0; i < n; i++) {
-      const c = h('div', { class: 'coinrain', style: `left:${Math.random() * 100}vw;animation-delay:${Math.random() * 0.8}s` }, Math.random() < 0.2 ? '🐾' : '🪙');
+      const c = h('div', { class: 'coinrain', style: `left:${Math.random() * 100}vw;animation-delay:${Math.random() * 0.8}s` }, Math.random() < 0.2 ? '🐾' : coinIco());
       el.append(c);
       setTimeout(() => c.remove(), 2600);
     }

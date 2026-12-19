@@ -95,7 +95,6 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoa
     subs.replaceChildren(...[['scenes', 'Scenes'], ['mats', 'Mats'], ['plates', 'Plates']].map(([id, label]) =>
       h('button', { class: 'ssub' + (sub === id ? ' on' : ''), onclick: () => { sub = id; pending = null; sfx.play('button'); render(); } }, label)));
     body.replaceChildren(tab === 'boosters' ? renderBoosters() : sub === 'plates' ? renderPlates() : sub === 'mats' ? renderBoards() : renderScenes());
-    if (tab === 'cosmetics' && onDress) body.prepend(h('button', { class: 'dress-link', onclick: () => { sfx.play('button'); close(); onDress(); } }, icon('hanger', 22), ' Outfits for Oreo & Pixie are in the Dressing room ›'));
     onChange?.();
   }
 

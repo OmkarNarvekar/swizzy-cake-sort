@@ -25,7 +25,23 @@ export const FLAVOURS = [
   { id: 'blackforest',name: 'Black Forest',           sponge: 0x3d1d18, frosting: 0xfff6f0, topping: 'cherry' },
   { id: 'tiramisu',   name: 'Tiramisu',               sponge: 0xf0dcb4, frosting: 0x8a5233, topping: 'drizzle' },
   { id: 'vanilla',    name: 'Vanilla Bean Sundae',    sponge: 0xfff6dd, frosting: 0xfff0a0, topping: 'sprinkles' },
+  // Rare visitors: very occasionally a plate of these drops in; bake one for a big bonus.
+  { id: 'rainbow',    name: 'Rainbow Dream',          sponge: 0xffffff, frosting: 0xff7ad9, topping: 'rainbow', rare: true },
+  { id: 'galaxy',     name: 'Galaxy Swirl',           sponge: 0x2a1b5c, frosting: 0x7b3cff, topping: 'star',    rare: true },
+  { id: 'swan',       name: 'Swan Lake Meringue',     sponge: 0xfffdf8, frosting: 0xf4f7ff, topping: 'feather', rare: true },
+  // Seasonal: only in the mix on their days.
+  { id: 'gingerbread',name: 'Gingerbread Spice',      sponge: 0xa8642c, frosting: 0xfff4e6, topping: 'holly',   season: 'christmas' },
+  { id: 'candycane',  name: 'Candy Cane Crush',       sponge: 0xffffff, frosting: 0xff3355, topping: 'cane',    season: 'christmas' },
+  { id: 'birthday',   name: "Swizzy's Birthday Cake", sponge: 0xfff1d6, frosting: 0xff9ecf, topping: 'candle',  season: 'birthday' },
 ];
+
+/** Which seasonal event is on today (local date). Her birthday is 29 May. */
+export function seasonOf(d = new Date()) {
+  const m = d.getMonth() + 1, day = d.getDate();
+  if (m === 5 && day === 29) return 'birthday';
+  if (m === 12) return 'christmas';
+  return null;
+}
 
 export const FLAVOUR = Object.fromEntries(FLAVOURS.map((f) => [f.id, f]));
 
@@ -40,4 +56,8 @@ export const STAMPS = [
   { id: 'fever3', name: 'Triple Fever', hint: 'Spell SWIZZY 3 times in one run' },
   { id: 'combo5', name: 'Chain Baker', hint: 'Hit a x5 combo' },
   { id: 'slot', name: 'Trapdoor Jackpot', hint: '???' },
+  { id: 'rare', name: 'Rare Visitor', hint: 'Bake a rare cake' },
+  { id: 'rescue', name: 'Saved by a Paw', hint: 'Get rescued by a cat' },
+  { id: 'love', name: 'A Little Note', hint: 'Spell SWIZZY 10 times' },
+  { id: 'bday', name: 'Birthday Girl', hint: 'Play on a very special day' },
 ];

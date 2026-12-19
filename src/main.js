@@ -17,6 +17,12 @@ import { openShop } from './ui/shop.js';
 import { THEMES } from './view/three/ThreeView.js';
 import { PLATES, BOARDS, cleanOutfit } from './content/cosmetics.js';
 import { createDressRoom } from './ui/dressroom.js';
+import { diaryPanel } from './ui/diary.js';
+import { takePhoto } from './ui/photo.js';
+import { toast } from './ui/dom.js';
+import { pet } from './game/moods.js';
+import { track, trackBeats } from './game/diary.js';
+import { seasonOf } from './content/flavours.js';
 
 const stage = document.getElementById('stage');
 const ui = document.getElementById('ui');
@@ -58,7 +64,8 @@ ui.append(hud.el);
 const menu = createMenu(ui, {
   getSave: () => save,
   onPlay: () => startRun('endless'),
-  onBook: () => cakeBookPanel(ui, save),
+  onBook: () => cakeBookPanel(ui, save, view.cakeThumb ? (f) => view.cakeThumb(f) : null),
+  onDiary: () => diaryPanel(ui, { save, persist, onChange: () => menu.refresh() }),
   onRecords: () => recordsPanel(ui, save),
   onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn, onDress: () => show('dress') }),
   onSettings: () => show('settings'),
@@ -71,6 +78,8 @@ const dress = createDressRoom(ui, {
   onWho: (who) => view.setMode('dress', who),
   onOutfit: (who, fit) => view.setOutfit(who, fit),
   onPose: (small) => view.poseDress(small),
+  onTreat: (who) => { view.poseDress(true, who); },
+  onPhoto: (who) => takePhoto(ui, view.grab(), { top: dress.topHeight() + 20, bottom: dress.sheetHeight(), caption: who === 'both' ? 'Pixie & Oreo' : who === 'oreo' ? 'Oreo' : 'Pixie' }),
 });
 const settings = createSettings(ui, {
   getSave: () => save, persist,
@@ -89,7 +98,7 @@ function show(name) {
   dress.show(name === 'dress');
   hud.show(name === 'game');
   stage.style.visibility = name === 'slot' || name === 'settings' ? 'hidden' : 'visible';
-  if (name === 'menu') { view.setMode('menu'); view.setInsets(window.innerHeight * 0.22, window.innerHeight * 0.4); }
+  if (name === 'menu') { birthdayGift(); view.setMode('menu'); view.setInsets(window.innerHeight * 0.22, window.innerHeight * 0.4); }
   if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
@@ -100,6 +109,37 @@ function buy(id) {
   if (save.coins < price) return false;
   save.coins -= price; save.boosters[id]++; persist();
   return true;
+}
+
+// ---------------- diary, pets ----------------
+function diaryNotes(done) {
+  for (const g of done) toast(ui, `📔 Diary goal done: ${g.text}!`);
+  if (done.length) { sfx.play('ding'); persist(); }
+}
+function petCat(who) {
+  if (!who) return;
+  if (pet(save, who) > 0) diaryNotes(track(save, 'pets'));
+  persist();
+  if (screen === 'dress') dress.refresh();
+}
+function finishRun() {
+  const s = run.finish();
+  diaryNotes([...track(save, 'runs'), ...track(save, 'score', s.score)]);
+  persist();
+  return s;
+}
+function useBooster(kind, args) {
+  const beats = run.useBooster(kind, args);
+  if (beats) diaryNotes(track(save, 'boost'));
+  return beats;
+}
+/** On her birthday: a one-time present each year. */
+function birthdayGift() {
+  if (seasonOf() !== 'birthday') return;
+  const y = new Date().getFullYear();
+  if (save.bdayGift === y) return;
+  save.bdayGift = y; save.coins += 5000; persist();
+  setTimeout(() => { toast(ui, '🎂 Happy Birthday, Swizzy! Here are 5,000 coins from Oreo & Pixie 💗'); sfx.play('tada'); menu.refresh(); }, 600);
 }
 
 // ---------------- run flow ----------------
@@ -118,6 +158,7 @@ let queue = Promise.resolve();
 let pending = 0;
 function play(beats) {
   pending++; busy = true;
+  diaryNotes(trackBeats(save, beats));
   queue = queue.then(async () => {
     for (const b of beats) await Promise.all([view.beat(b), hud.beat(b)]);
   }).catch((e) => console.error(e)).finally(() => {
@@ -133,12 +174,12 @@ async function onOver() {
   hud.disarm(); armed = null;
   await new Promise((r) => setTimeout(r, 700));
   const canRevive = run.canRevive();
-  const summary = canRevive ? previewSummary() : run.finish();
+  const summary = canRevive ? previewSummary() : finishRun();
   gameOverPanel(ui, summary, {
     canRevive,
     onRevive: async () => { const beats = run.revive(); overShown = false; view.cats.forEach((c) => { c.userData.mood = 'idle'; }); if (beats) await play(beats); },
-    onAgain: () => { if (canRevive) run.finish(); startRun(run.state.mode); },
-    onMenu: () => { if (canRevive) run.finish(); endRun(false); },
+    onAgain: () => { if (canRevive) finishRun(); startRun(run.state.mode); },
+    onMenu: () => { if (canRevive) finishRun(); endRun(false); },
   });
 }
 function previewSummary() {
@@ -148,7 +189,7 @@ function previewSummary() {
 }
 
 function endRun(finish) {
-  if (finish && run && !run.state.over) run.finish();
+  if (finish && run && !run.state.over) finishRun();
   run = null;
   view.reset();
   show('menu');
@@ -164,7 +205,7 @@ async function boosterTap(id) {
     sfx.play('coin'); hud.setBoosters(save); hud.setCoins(save.coins);
   }
   sfx.play('button');
-  if (id === 'shuffle') { const beats = run.useBooster('shuffle'); if (beats) await play(beats); return; }
+  if (id === 'shuffle') { const beats = useBooster('shuffle'); if (beats) await play(beats); return; }
   armed = { id };
   hud.arm(id);
 }
@@ -174,14 +215,14 @@ async function boosterCell(cell) {
   if (armed.id === 'hammer') {
     if (!view.hasPlate(cell) && !view.hasTile(cell)) return;
     armed = null; hud.disarm();
-    await play(run.useBooster('hammer', { at: cell }) || []);
+    await play(useBooster('hammer', { at: cell }) || []);
   } else if (armed.id === 'swan') {
     if (!view.hasPlate(cell)) return;
     armed = null; hud.disarm();
-    await play(run.useBooster('swan', { at: cell }) || []);
+    await play(useBooster('swan', { at: cell }) || []);
   } else if (armed.id === 'avalanche') {
     armed = null; hud.disarm();
-    const beats = run.useBooster('avalanche');
+    const beats = useBooster('avalanche');
     if (!beats) { hud.toast('The board is already empty!'); return; }
     await play(beats);
   } else if (armed.id === 'swap') {
@@ -189,7 +230,7 @@ async function boosterCell(cell) {
     const a = armed.first;
     if (a[0] === cell[0] && a[1] === cell[1]) return;
     armed = null; hud.disarm(); view.highlight(null);
-    await play(run.useBooster('swap', { a, b: cell }) || []);
+    await play(useBooster('swap', { a, b: cell }) || []);
   }
 }
 
@@ -198,13 +239,13 @@ attachInput(stage, {
   down(x, y) {
     sfx.unlock();
     view.setPointer(x, y);
-    if (screen === 'menu') { view.poke(x, y); return; }
+    if (screen === 'menu') { view.poke(x, y); petCat(view.lastPet); return; }
     if (screen === 'dress') { dressPtr = { x0: x, y0: y, x, moved: false }; return; }
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
     if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
-    if (view.poke(x, y)) return;
+    if (view.poke(x, y)) { petCat(view.lastPet); return; }
     const cell = view.pickCell(x, y);
     const tw = cell && view.twistAt(cell);
     if (tw) { hud.tip(tw); sfx.play('tick'); }
@@ -216,7 +257,7 @@ attachInput(stage, {
     if (dragging != null) view.dragTo(x, y);
   },
   up() {
-    if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved) view.poke(d.x0, d.y0); return; }
+    if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved) { view.poke(d.x0, d.y0); petCat(view.lastPet); } return; }
     if (dragging == null) return;
     const i = dragging; dragging = null;
     const cell = view.endDrag();

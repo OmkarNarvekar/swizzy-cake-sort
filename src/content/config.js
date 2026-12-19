@@ -27,6 +27,9 @@ export const CONFIG = {
   // Boosters
   prices: { hammer: 120, shuffle: 80, swap: 100, swan: 250, avalanche: 900 },
   reviveCost: 150,
+  rescueClears: 2,          // a cat swipes this many plates away once per run when the board jams
+  loveEvery: 10,            // every 10th SWIZZY ever: a little note
+  rare: { from: 8, chance: 0.04, start: 4, coins: 250, points: 1000, bday: 150 },
   reviveClears: 3,
 
   // Danger
