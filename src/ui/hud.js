@@ -4,6 +4,16 @@ import { CONFIG } from '../content/config.js';
 import { FLAVOUR, STAMPS } from '../content/flavours.js';
 import { tween, ease } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
+
+const TWIST_INTRO = {
+  gift: '🎁 Gift box! It unwraps when you bake a cake next to it',
+  double: '🎂 Double-decker plate: a second layer appears after the first cake',
+  cherry: '🍒 Cherry pop! Drop it to tidy every plate around it',
+  rush: '🦢 Swan delivery! Bake the rush order before the timer runs out',
+  nap: '😴 A sleepy kitten! Tap it 3 times, or bake a cake next to it',
+  frost: '❄️ Frosted cell: bake 2 cakes next to it to thaw it',
+  lock: '🔒 Locked cell: each letter cake you bake brings a key',
+};
 import { boosterIcon, icon } from './icons.js';
 
 const BOOSTERS = [
@@ -146,6 +156,16 @@ export function createHud(root, { onBooster, onHome, getView }) {
           break;
         }
         case 'newFlavour': this.toast(`New cake joins: ${FLAVOUR[b.f].name}`); break;
+        case 'twist': if (b.first) this.toast(TWIST_INTRO[b.kind]); break;
+        case 'tileGone': {
+          if (!b.coins) break;
+          const p = view.screenPos(b.at, 1.0);
+          fx((b.key ? '🔑 Unlocked! ' : b.kind === 'nap' ? 'Awake! ' : b.wild ? '🍨 Sundae! ' : '') + '+' + b.coins + ' 🪙', p.x, p.y, 'combo', 50, 1.3);
+          break;
+        }
+        case 'rushWin': { const p = view.screenPos(b.at, 1.2); fx(`🦢 Rush order! +${b.coins} 🪙`, p.x, p.y - 30, 'big', 50, 1.5); break; }
+        case 'reload': { const p = view.screenPos(b.at, 1.0); fx(`2nd layer! +${b.coins} 🪙`, p.x, p.y - 20, 'combo', 50, 1.2); break; }
+        case 'cherry': if (b.points) { const p = view.screenPos(b.at, 1.0); fx('🍒 POP! +' + b.points, p.x, p.y, 'combo', 50, 1.2); } break;
         case 'state': {
           scoreTarget = b.score;
           setCoins(b.coins);

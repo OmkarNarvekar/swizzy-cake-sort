@@ -11,7 +11,9 @@ const key = ([c, r]) => c + ',' + r;
  * @param size   plate capacity (6)
  * @returns {{ beats: object[], steps: number }}
  */
-export function resolve(board, start, size) {
+export function resolve(board0, start, size) {
+  // boxed (gift-wrapped) plates sit out of merging until they are unwrapped
+  const board = { ...board0, get: (c, r) => { const p = board0.get(c, r); return p && !p.boxed ? p : null; } };
   const beats = [];
   const queue = start.map((c) => [...c]);
   let steps = 0;

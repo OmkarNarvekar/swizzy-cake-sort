@@ -12,6 +12,7 @@ const CAT_PAL = { oreo: { fur: 0x232228, white: 0xfdfbf7 }, pixie: { fur: 0xe889
 const STYLE_KEY = () => M.STYLE;
 import { createParticles } from './particles.js';
 import * as F from './flowers.js';
+import * as TW from './twists.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
@@ -129,6 +130,7 @@ export class ThreeView {
     this.raycaster = new THREE.Raycaster();
     this.plates = new Map();   // plateId -> Group
     this.cellMap = new Map();  // "c,r" -> plateId
+    this.tiles = new Map();    // "c,r" -> twist tile Group (kitten, frost, lock)
     this.tray = [null, null, null];
     this.drag = null;
     this.feverOn = false; this.confettiT = 0;
@@ -291,7 +293,8 @@ export class ThreeView {
     let rnd = 7; const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
     // meadow on the far bank of the stream, sunflowers at the back
     for (let i = 0; i < 26; i++) { const x = -6.5 + i * 0.5 + (r() - 0.5) * 0.3; wild.push([x, STREAM_Z - 1.05 - r() * 0.35]); }
-    for (let i = 0; i < 9; i++) wild.push([-6 + i * 1.5 + (r() - 0.5) * 0.4, STREAM_Z - 1.75 - r() * 0.3, 'sunflower', 1.1]);
+    for (let i = 0; i < 3; i++) wild.push([-4.5 + i * 4.5 + (r() - 0.5) * 0.6, STREAM_Z - 1.8 - r() * 0.3, 'sunflower', 1.1]);
+    for (let i = 0; i < 10; i++) wild.push([-6 + i * 1.3 + (r() - 0.5) * 0.4, STREAM_Z - 1.6 - r() * 0.3, i % 2 ? 'lily' : 'orchid', 1.1]);
     // beside the cats on the near bank
     for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) wild.push([sx * (2.75 + i * 0.32), -BD / 2 - 0.35 - (i % 2) * 0.3]);
     // down both sides of the board, and around the tray
@@ -300,7 +303,7 @@ export class ThreeView {
     // picnic: tidy pots in rows instead
     for (let i = 0; i < 13; i++) pots.push([-6 + i * 1.0, STREAM_Z - 1.2]);
     for (const sx of [-1, 1]) { pots.push([sx * 2.95, -BD / 2 - 0.45], [sx * 3.35, -BD / 2 - 0.1]); for (let i = 0; i < 6; i++) pots.push([sx * (BW / 2 + 0.45), -BD / 2 + 0.6 + i * 1.5]); pots.push([sx * 2.95, TRAY_Z + 0.3]); }
-    this.flowersWild = F.patch(wild, GROUND_Y, { seed: 3, size: 1.4 });
+    this.flowersWild = F.patch(wild, GROUND_Y, { seed: 3, size: 1.4, grass: 2 });
     this.flowersPots = F.patch(pots, GROUND_Y, { pots: true, seed: 1, size: 1.35 });
     this.flowersPots.visible = false;
     for (const f of [this.flowersWild, this.flowersPots]) { this.scene.add(f); this.outdoor.push(f); }
@@ -312,7 +315,7 @@ export class ThreeView {
     const ring = [];
     for (let i = 0; i < 14; i++) { const a = Math.PI * (0.05 + 0.9 * i / 13); ring.push([Math.cos(a) * 3.1, -0.4 - Math.sin(a) * 1.4 + 0.2 * (i % 2)]); }
     for (const sx of [-1, 1]) ring.push([sx * 2.9, 2.3, 'hydrangea'], [sx * 3.3, 1.7, 'sunflower'], [sx * 2.6, 2.9, 'tulip'], [sx * 3.4, 2.7, 'lily']);
-    g.add(F.patch(ring, GROUND_Y, { seed: 5, size: 1.5 }));
+    g.add(F.patch(ring, GROUND_Y, { seed: 5, size: 1.5, grass: 2 }));
     g.position.set(0, GROUND_Y, 0.8);
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 40), M.mat(0xfff4e6, { gloss: true }));
     ped.position.y = 0.25; ped.castShadow = ped.receiveShadow = true;
@@ -818,6 +821,8 @@ export class ThreeView {
     return best;
   }
   hasPlate(at) { return this.cellMap.has(key(at)); }
+  hasTile(at) { return this.tiles.has(key(at)); }
+  tileKind(at) { return this.tiles.get(key(at))?.userData.kind; }
   plateAt(at) { return this.plates.get(this.cellMap.get(key(at))); }
 
   highlight(cell, mode = 'ok') {
@@ -843,7 +848,7 @@ export class ThreeView {
     p.z -= 0.95;
     this.drag.target.copy(p);
     const cell = this.cellAtWorld(p, 0.75);
-    const free = cell && !this.hasPlate(cell);
+    const free = cell && !this.hasPlate(cell) && !this.hasTile(cell);
     this.drag.cell = free ? cell : null;
     this.highlight(cell, free ? 'ok' : 'bad');
   }
@@ -861,6 +866,8 @@ export class ThreeView {
     for (const o of this.plates.values()) this.scene.remove(o);
     for (const o of this.tray) if (o) this.scene.remove(o);
     this.plates.clear(); this.cellMap.clear(); this.tray = [null, null, null];
+    for (const o of this.tiles.values()) this.scene.remove(o);
+    this.tiles.clear();
     this.drag = null; this.fever(false); this.setDanger(0);
     this.cats.forEach((c) => { c.userData.mood = 'idle'; });
     if (this.oreo.userData.hat) { this.oreo.userData.head.remove(this.oreo.userData.hat); this.oreo.userData.hat = null; }
@@ -883,6 +890,7 @@ export class ThreeView {
     const jobs = b.plates.map((p, i) => {
       if (!p) { this.tray[i] = null; return null; }
       const obj = M.makePlate(p);
+      this.decorate(obj, p);
       this.scene.add(obj);
       this.tray[i] = obj;
       const dest = trayPos(i), from = dest.clone().add(new THREE.Vector3(7, 0, 0));
@@ -905,6 +913,167 @@ export class ThreeView {
     this.squash(obj, 0.32);
     this.cats.forEach((c) => this.lookAtPoint(c, dest));
     await wait(0.08);
+  }
+
+  // ---------------- twists ----------------
+  /** Gift box / double-decker / cherry dressing on a tray plate. */
+  decorate(obj, p) {
+    if (p.special === 'gift') { const b = TW.giftBox(p.id); obj.add(b); obj.userData.box = b; obj.userData.holder.visible = false; }
+    else if (p.special === 'double') { const d = TW.doubleDeck(); obj.add(d); obj.userData.deck = d; }
+    else if (p.special === 'cherry') { const c = TW.cherryTop(); obj.add(c); obj.userData.cherry = c; }
+  }
+
+  async on_tile(b) {
+    const mk = b.kind === 'nap' ? TW.napKitten(CAT_PAL[b.who] || CAT_PAL.pixie) : b.kind === 'frost' ? TW.frostBlock() : TW.lockBlock();
+    mk.userData.kind = b.kind; mk.userData.who = b.who;
+    const p = cellPos(...b.at); mk.position.copy(p);
+    this.scene.add(mk); this.tiles.set(key(b.at), mk);
+    if (b.silent) return;
+    if (b.kind === 'nap') {
+      // the kitten pads in from the side and flops down for a nap
+      const from = p.clone().add(new THREE.Vector3(p.x < 0 ? -5 : 5, 0, 0));
+      mk.position.copy(from);
+      sfx.play('mrrp', { p: b.who === 'oreo' ? 0.85 : 1.2 });
+      await tween({ dur: 0.6, ease: ease.outCubic, onUpdate: (k) => { mk.position.lerpVectors(from, p, k); mk.position.y = Math.abs(Math.sin(k * Math.PI * 4)) * 0.15; } });
+      this.squash(mk, 0.3);
+      this.floatEmoji('💤', p.clone().add(new THREE.Vector3(0, 0.7, 0)), 2, 0.34);
+    } else {
+      mk.position.y = 3;
+      await to(mk.position, { y: 0 }, 0.45, ease.outBounce);
+      sfx.play('land');
+      this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'sparkle', count: 12, colors: [0xffffff, 0xbfefff], emissive: true, speed: 1.6, up: 2 });
+    }
+  }
+  async on_tileHit(b) {
+    const mk = this.tiles.get(key(b.at)); if (!mk) return;
+    if (b.kind === 'nap') {
+      const cat = mk.userData.cat;
+      sfx.play(b.hp === 1 ? 'mrrp' : 'purr', { p: mk.userData.who === 'oreo' ? 0.85 : 1.2, len: 0.4 });
+      await tween({ dur: 0.4, onUpdate: (k) => { cat.rotation.z = Math.sin(k * Math.PI * 3) * 0.18 * (1 - k); } });
+      this.floatEmoji(b.hp === 1 ? '😾' : '💤', mk.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 1, 0.34);
+    } else if (b.kind === 'frost') {
+      sfx.play('clear');
+      mk.userData.ice.material = M.mat(0xd9f6ff, { roughness: 0.3, transparent: true, opacity: 0.5, emissive: 0x1a3a4a });
+      this.particles.spawn(mk.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { kind: 'crumb', count: 14, colors: [0xffffff, 0xbfefff], speed: 2.2, up: 2.5 });
+      await tween({ dur: 0.3, onUpdate: (k) => { mk.rotation.z = Math.sin(k * 30) * 0.06 * (1 - k); } });
+    }
+  }
+  async on_tileGone(b) {
+    const mk = this.tiles.get(key(b.at)); if (!mk) return;
+    this.tiles.delete(key(b.at));
+    const p = mk.position.clone();
+    if (b.kind === 'nap') {
+      const cat = mk.userData.cat;
+      sfx.play('meow', { p: mk.userData.who === 'oreo' ? 0.85 : 1.2 });
+      this.floatHearts(p.clone().add(new THREE.Vector3(0, 0.6, 0)), 2);
+      // stretch, then hop off the board
+      await tween({ dur: 0.35, ease: ease.outBack, onUpdate: (k) => { cat.scale.set(1 + 0.3 * k, 1 + 0.4 * k, 1); } });
+      const dir = p.x < 0 ? -1 : 1;
+      await tween({ dur: 0.55, ease: ease.inQuad, onUpdate: (k) => { mk.position.set(p.x + dir * 6 * k, Math.sin(k * Math.PI * 3) * 0.4, p.z); } });
+    } else if (b.kind === 'frost') {
+      sfx.play('smash');
+      this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.4, 0)), { kind: 'crumb', count: 26, colors: [0xffffff, 0xbfefff, 0x9fe0ff], speed: 3.2, up: 3.5 });
+      if (b.wild) { this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.6, 0)), { kind: 'sparkle', count: 18, colors: [0xff9fcf, 0x8fe3c0, 0xfff1a8], emissive: true, speed: 2, up: 3 }); this.floatEmoji('🍨', p.clone().add(new THREE.Vector3(0, 0.6, 0)), 1, 0.45); }
+      await to(mk.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.2, ease.inQuad);
+    } else {
+      // a golden key flies in, turns, and the lock pops open
+      const k = TW.goldKey(); k.position.copy(p).add(new THREE.Vector3(0, 2.2, 1)); this.scene.add(k);
+      if (b.key) sfx.play('letter');
+      await tween({ dur: 0.45, ease: ease.outCubic, onUpdate: (t) => { k.position.lerpVectors(p.clone().add(new THREE.Vector3(0, 2.2, 1)), p.clone().add(new THREE.Vector3(0, 0.35, 0.3)), t); k.rotation.y = t * 6; } });
+      await tween({ dur: 0.2, onUpdate: (t) => { k.rotation.x = t * Math.PI / 2; } });
+      sfx.play('tada'); this.scene.remove(k);
+      const lk = mk.userData.lock;
+      await tween({ dur: 0.3, ease: ease.outBack, onUpdate: (t) => { lk.position.y = 0.32 + t * 0.8; lk.rotation.z = t * 1.2; } });
+      this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'sparkle', count: 20, colors: [0xffd700, 0xfff1a8], emissive: true, speed: 2.5, up: 3 });
+      await to(mk.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.2, ease.inQuad);
+    }
+    this.scene.remove(mk);
+  }
+  async on_unwrap(b) {
+    const obj = this.plates.get(b.plateId); if (!obj) return;
+    const box = obj.userData.box;
+    if (box) {
+      sfx.play('whee');
+      const lid = box.userData.lid;
+      await tween({ dur: 0.35, ease: ease.outCubic, onUpdate: (k) => { lid.position.y = k * 1.4; lid.rotation.z = k * 1.5; } });
+      this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.6, 0)), { count: 24, colors: [0xff5c8a, 0xffd23f, 0x5fd3ff, 0x8a5cf6], speed: 3, up: 3.5 });
+      obj.remove(box); obj.userData.box = null;
+    }
+    obj.userData.holder.visible = true;
+    for (const s of b.slices) { const sl = obj.userData.slices.get(s.id); if (sl) { M.dressSlice(sl, s); M.setGap(sl, M.GAP); } }
+    this.layout(obj, b.order);
+    this.wobble(obj);
+    await wait(0.2);
+  }
+  /** Register a plate that arrives straight on the board (second layer / swan delivery). */
+  boardPlate(p, at) {
+    const obj = M.makePlate(p);
+    obj.position.copy(cellPos(...at));
+    this.scene.add(obj);
+    this.plates.set(p.id, obj); this.cellMap.set(key(at), p.id);
+    return obj;
+  }
+  async on_reload(b) {
+    await wait(0.15);
+    const obj = this.boardPlate(b.plate, b.at);
+    const y = obj.position.y; obj.position.y = y + 2.5;
+    sfx.play('swoosh');
+    await to(obj.position, { y }, 0.4, ease.outBounce);
+    sfx.play('place'); this.squash(obj, 0.3);
+    this.floatEmoji('✨', obj.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 2, 0.34);
+  }
+  async on_rush(b) {
+    const obj = this.boardPlate(b.plate, b.at);
+    const rib = TW.rushRibbon(b.moves); obj.add(rib); obj.userData.rush = rib;
+    const dest = obj.position.clone(), from = dest.clone().add(new THREE.Vector3(0, 4, -4));
+    const swans = [M.makeSwan(), M.makeSwan()];
+    swans.forEach((s, i) => { s.scale.setScalar(0.6); this.scene.add(s); });
+    sfx.play('honk');
+    await tween({ dur: 0.9, ease: ease.outCubic, onUpdate: (k) => {
+      obj.position.lerpVectors(from, dest, k);
+      swans.forEach((s, i) => { s.position.copy(obj.position).add(new THREE.Vector3((i ? 0.45 : -0.45), 0.9 + Math.sin(k * 12 + i) * 0.08, 0)); s.rotation.y = i ? -0.4 : 0.4; });
+    } });
+    sfx.play('place'); this.squash(obj, 0.3);
+    this.floatHearts(dest.clone().add(new THREE.Vector3(0, 1.2, 0)), 1);
+    const s0 = swans.map((s) => s.position.clone());
+    tween({ dur: 0.8, ease: ease.inQuad, onUpdate: (k) => swans.forEach((s, i) => { s.position.set(s0[i].x + (i ? 4 : -4) * k, s0[i].y + 3 * k, s0[i].z - 2 * k); }) })
+      .then(() => swans.forEach((s) => this.scene.remove(s)));
+  }
+  on_rushTick(b) { const o = this.plates.get(b.plateId); if (o?.userData.rush) { TW.setRushFlag(o.userData.rush, b.moves); this.squash(o.userData.rush, 0.2); } return Promise.resolve(); }
+  on_rushEnd(b) { const o = this.plates.get(b.plateId); if (o?.userData.rush) { o.remove(o.userData.rush); o.userData.rush = null; } return Promise.resolve(); }
+  on_rushWin(b) {
+    sfx.play('tada');
+    const p = cellPos(...b.at).add(new THREE.Vector3(0, 0.8, 0));
+    this.floatEmoji('🦢', p, 2, 0.45);
+    this.particles.spawn(p, { kind: 'sparkle', count: 24, colors: [0x5fd3ff, 0xffffff, 0xffd700], emissive: true, speed: 3, up: 3 });
+    return wait(0.15);
+  }
+  async on_cherry(b) {
+    const obj = this.plates.get(b.plateId);
+    const p = cellPos(...b.at);
+    if (obj) {
+      this.plates.delete(b.plateId); this.cellMap.delete(key(b.at));
+      const ch = obj.userData.cherry;
+      if (ch) await to(ch.scale, { x: 1.6, y: 1.6, z: 1.6 }, 0.2, ease.outBack);
+      sfx.play('pop', { combo: 3 });
+      if (!this.reduceMotion) this.shake = 0.15;
+      this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.4, 0)), { count: 30, colors: [0xe0243c, 0xff5c8a, 0xffffff], speed: 4, up: 3.5 });
+      to(obj.scale, { x: 0.01, y: 0.01, z: 0.01 }, 0.2, ease.inQuad).then(() => this.scene.remove(obj));
+    }
+    // stray slices hop off the plates around it
+    const jobs = b.shed.map((s) => {
+      const o = this.plates.get(s.plateId); if (!o) return null;
+      const out = s.sliceIds.map((id) => { const sl = o.userData.slices.get(id); o.userData.slices.delete(id); return sl; }).filter(Boolean);
+      this.layout(o, s.order);
+      this.wobble(o);
+      return Promise.all(out.map((sl, k) => {
+        const from = sl.position.clone();
+        const dir = o.position.clone().sub(p).setY(0).normalize().multiplyScalar(1.4);
+        return tween({ dur: 0.45, delay: k * 0.04, ease: ease.inQuad, onUpdate: (t) => { sl.position.set(from.x + dir.x * t, from.y + Math.sin(t * Math.PI) * 0.9, from.z + dir.z * t); sl.scale.setScalar(1 - t); } })
+          .then(() => sl.parent?.remove(sl));
+      }));
+    });
+    await Promise.all(jobs.filter(Boolean));
   }
 
   squash(obj, amt = 0.25, dur = 0.5) {
@@ -1383,6 +1552,46 @@ export class ThreeView {
   }
 
   // ---------------- per-frame ----------------
+  /** Finger / mouse over the ground: flowers and grass lean away from it. */
+  setPointer(x, y) { if (x == null) { this.pointer = null; return; } const p = this.rayToPlane(x, y, GROUND_Y); this.pointer = p ? { x: p.x, z: p.z, t: performance.now() } : null; }
+  /** Feed cats, swans and the pointer to the flower sway shader; flutter butterflies about. */
+  updateFlora(dt, t) {
+    F.FLORA.uTime.value = t;
+    const push = F.FLORA.uPush.value; let n = 0;
+    const add = (x, z, r, w) => { if (n < push.length) push[n++].set(x, z, r, w); };
+    const v = new THREE.Vector3();
+    for (const o of this.scene.children) {
+      if (!o.visible || !(o.userData.isCat || o.userData.isSwan)) continue;
+      o.getWorldPosition(v); add(v.x, v.z, o.userData.isSwan ? 0.8 : 0.9 * (o.scale.x || 1) + 0.2, 1);
+    }
+    if (this.pointer && t * 1000 - this.pointer.t < 1500) add(this.pointer.x, this.pointer.z, 1.1, 1.2);
+    for (; n < push.length; n++) push[n].set(0, 0, 0, 0);
+    // butterflies: one or two at a time, drifting over the flowers
+    this.flies ||= [];
+    this.flyT = (this.flyT ?? 3) - dt;
+    if (this.flyT <= 0 && this.flies.length < 2 && this.mode !== 'dress') {
+      this.flyT = 5 + Math.random() * 7;
+      const b = F.butterfly(Math.floor(Math.random() * 4));
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const zs = this.mode === 'menu' ? [-0.5, 2.5] : [STREAM_Z - 1.5, TRAY_Z];
+      const z0 = zs[0] + Math.random() * (zs[1] - zs[0]), z1 = zs[0] + Math.random() * (zs[1] - zs[0]);
+      b.userData.path = { a: new THREE.Vector3(side * 6, 0.8, z0), c: new THREE.Vector3((Math.random() - 0.5) * 3, 1.6 + Math.random(), (z0 + z1) / 2), e: new THREE.Vector3(-side * 6, 0.9, z1), k: 0, dur: 9 + Math.random() * 5 };
+      b.scale.setScalar(1.3);
+      this.scene.add(b); this.flies.push(b);
+    }
+    this.flies = this.flies.filter((b) => {
+      const P = b.userData.path; P.k += dt / P.dur;
+      if (P.k >= 1 || this.mode === 'dress') { this.scene.remove(b); return false; }
+      const k = P.k, u = 1 - k;
+      const pos = new THREE.Vector3().addScaledVector(P.a, u * u).addScaledVector(P.c, 2 * u * k).addScaledVector(P.e, k * k);
+      pos.y += Math.sin(t * 3 + P.dur) * 0.25;
+      b.lookAt(pos.x + (pos.x - b.position.x) * 10, b.position.y, pos.z + (pos.z - b.position.z) * 10);
+      b.position.copy(pos);
+      b.userData.flap(t);
+      return true;
+    });
+  }
+
   update(dt) {
     if (this.mode === 'dress' && this.dressBulbs) { const t = performance.now() / 1000; this.dressBulbs.forEach((b) => { b.material.emissiveIntensity = 0.9 + Math.sin(t * 2.2 + b.userData.ph) * 0.35; }); }
     const t = performance.now() / 1000;
@@ -1392,6 +1601,7 @@ export class ThreeView {
       o.rotation.z = THREE.MathUtils.clamp((this.drag.target.x - o.position.x) * 0.4, -0.25, 0.25);
     }
     this.particles.update(dt);
+    this.updateFlora(dt, t);
     this.updateCats(dt);
     this.cats.forEach((c) => animateOutfit(c, t));
     this.idleCat(dt);

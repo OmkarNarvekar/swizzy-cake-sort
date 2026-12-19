@@ -3,7 +3,7 @@
 import { CONFIG } from '../content/config.js';
 import { FLAVOURS } from '../content/flavours.js';
 import { createRng, todayKey } from '../core/rng.js';
-import { createBoard, sortSlices } from './board.js';
+import { createBoard, sortSlices, newId } from './board.js';
 import { resolve } from './rules.js';
 import { createSpawner } from './spawner.js';
 import { createLetters, WORD } from './letters.js';
@@ -20,7 +20,11 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const letters = createLetters();
   const st = { mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
   let tray = [];
+  let pendingWild = 0;   // sundae slices owed from thawed frosted cells
+  let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
+  const layers = new Map(), rushes = new Map();   // plateId -> extra layers / moves left
   const startedAt = Date.now();
+  const seen = (save.seenTwists ||= {});
 
   // Oreo & Pixie always spawn; the others rotate through a sliding window so new cakes keep appearing.
   const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg);
@@ -57,8 +61,126 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
 
   function refill() {
     tray = spawner.tray(spawnCtx());
+    for (const p of tray) {
+      if (!pendingWild) break;
+      if (p.special === 'cherry' || p.slices.some((s) => s.tag)) continue;
+      const s = p.slices[0]; s.f = null; s.tag = 'wild'; pendingWild--;
+    }
     tray.forEach(sortSlices);
     return { type: 'tray', plates: tray.map(clone) };
+  }
+
+  /** First time a twist shows up (ever), the HUD explains it. */
+  function introduce(kind, out) { out.push({ type: 'twist', kind, first: !seen[kind] }); seen[kind] = true; }
+
+  /** A cake baked next to napping kittens / crates wakes them up / cracks them. */
+  function hitTiles(at, out) {
+    for (const [c, r] of board.neighbours(...at)) {
+      const p = board.get(c, r);
+      if (p?.boxed) { out.push(unwrap(p, c, r)); woke.push([c, r]); continue; }
+      const t = board.tile(c, r);
+      if (!t || t.kind === 'lock') continue;
+      t.hp = t.kind === 'nap' ? 0 : t.hp - 1;
+      if (t.hp > 0) { out.push({ type: 'tileHit', at: [c, r], id: t.id, kind: t.kind, hp: t.hp }); continue; }
+      out.push(removeTile(c, r, true));
+    }
+  }
+  function removeTile(c, r, earned) {
+    const t = board.tile(c, r);
+    board.setTile(c, r, null);
+    const T = CONFIG.twists[t.kind];
+    const coins = earned ? T.coins : 0;
+    addCoins(coins);
+    if (t.kind === 'frost' && earned) pendingWild++;
+    return { type: 'tileGone', at: [c, r], id: t.id, kind: t.kind, who: t.who, coins, wild: t.kind === 'frost' && earned };
+  }
+  /** Maybe drop a napping kitten or an ice cream crate onto an empty cell. */
+  function maybeSpawnTile(out) {
+    const all = []; board.forEach((p, c, r) => { if (board.free(c, r)) all.push([c, r]); });
+    for (const kind of ['frost', 'nap']) {
+      const T = CONFIG.twists[kind];
+      const have = board.tiles.filter((t) => t?.kind === kind).length;
+      if (st.cakes < T.from || have >= T.max || all.length < T.minFree || rng() >= T.chance) continue;
+      // prefer cells next to plates so they can be freed by play
+      const near = all.filter(([c, r]) => board.neighbours(c, r).some((n) => board.get(...n)));
+      const pool = near.length ? near : all;
+      const [c, r] = pool[rng.int(pool.length)];
+      const t = { id: newId(), kind, hp: T.hp, who: kind === 'nap' ? (rng() < 0.5 ? 'oreo' : 'pixie') : undefined };
+      board.setTile(c, r, t);
+      all.splice(all.findIndex(([x, y]) => x === c && y === r), 1);
+      introduce(kind, out);
+      out.push({ type: 'tile', at: [c, r], id: t.id, kind, hp: t.hp, who: t.who });
+      return;
+    }
+  }
+  /** Swan delivery: a pair of swans drops a rush-order plate that matches what's on the board. */
+  function maybeRush(out) {
+    const T = CONFIG.twists.rush;
+    if (st.cakes < T.from || rushes.size || rng() >= T.chance) return;
+    const all = []; board.forEach((p, c, r) => { if (board.free(c, r)) all.push([c, r]); });
+    if (all.length < T.minFree) return;
+    const tally = {}; board.forEach((p) => p?.slices.forEach((s) => { if (s.f) tally[s.f] = (tally[s.f] || 0) + 1; }));
+    const fs = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
+    const f = fs[0] || rng.pick(activeFlavours());
+    const [c, r] = all[rng.int(all.length)];
+    const p = spawner.fresh([f], 3);
+    board.set(c, r, p); rushes.set(p.id, T.moves);
+    introduce('rush', out);
+    out.push({ type: 'rush', at: [c, r], plate: clone(p), moves: T.moves });
+    woke.push([c, r]);
+  }
+  /** Locked cells at the start of a run: the two top corners. */
+  function lockCells() {
+    const out = [];
+    const spots = [[0, 0], [board.cols - 1, 0], [0, board.rows - 1], [board.cols - 1, board.rows - 1]].slice(0, CONFIG.twists.lock.start);
+    if (spots.length) introduce('lock', out);
+    for (const [c, r] of spots) { const t = { id: newId(), kind: 'lock', hp: 1 }; board.setTile(c, r, t); out.push({ type: 'tile', at: [c, r], id: t.id, kind: 'lock', hp: 1, silent: true }); }
+    return out;
+  }
+  /** Resolve plates that changed on their own (unwrapped, second layer, delivered), until things settle. */
+  function settle(out) {
+    for (let guard = 0; woke.length && guard < 6; guard++) {
+      const cells = woke.filter((x) => board.get(...x)); woke = [];
+      if (cells.length) out.push(...score(resolve(board, cells, CONFIG.plateSize).beats));
+    }
+    woke = [];
+  }
+
+  /** Gift plate: unwraps into the flavours its new neighbours want. */
+  function unwrap(plate, c, r) {
+    delete plate.special; delete plate.boxed;
+    const tally = {};
+    board.neighbours(c, r).forEach((n) => board.get(...n)?.slices.forEach((s) => { if (s.f) tally[s.f] = (tally[s.f] || 0) + 1; }));
+    const top = Object.keys(tally).sort((a, b) => tally[b] - tally[a]);
+    const real = plate.slices.filter((s) => s.tag !== 'wild');
+    if (top.length) {
+      const main = Math.ceil(real.length * 0.67);
+      real.forEach((s, i) => { s.f = i < main || top.length < 2 ? top[0] : top[1]; });
+    }
+    return { type: 'unwrap', at: [c, r], plateId: plate.id, slices: plate.slices.map((s) => ({ id: s.id, f: s.f, tag: s.tag, li: s.li })), order: sortSlices(plate) };
+  }
+
+  /** Cherry pop: every plate around it keeps only its main flavour; blocked cells around it are freed. */
+  function cherryPop(plate, c, r, out) {
+    board.set(c, r, null);
+    const shed = [], touched = [], after = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const x = c + dc, y = r + dr;
+      if ((!dc && !dr) || !board.inside(x, y)) continue;
+      if (board.tile(x, y)) { after.push(removeTile(x, y, true)); continue; }
+      const q = board.get(x, y); if (!q) continue;
+      if (q.boxed) { after.push(unwrap(q, x, y)); touched.push([x, y]); continue; }
+      const counts = {}; q.slices.forEach((s) => { const k = s.f || '~'; counts[k] = (counts[k] || 0) + 1; });
+      const keep = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+      const gone = q.slices.filter((s) => (s.f || '~') !== keep && s.tag !== 'letter' && s.tag !== 'gold');
+      if (!gone.length) continue;
+      q.slices = q.slices.filter((s) => !gone.includes(s));
+      shed.push({ at: [x, y], plateId: q.id, sliceIds: gone.map((s) => s.id), order: sortSlices(q) });
+      touched.push([x, y]);
+    }
+    st.score += 50 * shed.length;
+    out.push({ type: 'cherry', at: [c, r], plateId: plate.id, shed, points: 50 * shed.length }, ...after);
+    return touched;
   }
 
   /** Turn raw rule beats into scored beats, adding letter / fever / egg beats after each cake. */
@@ -80,6 +202,22 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       st.score += b.points;
       addCoins(coins);
       b.firstBake = stamp(b.f);
+      const hits = []; hitTiles(b.at, hits);
+      if (rushes.has(b.plateId)) {
+        rushes.delete(b.plateId);
+        const bonus = CONFIG.twists.rush.coins; addCoins(bonus); st.score += 300;
+        hits.push({ type: 'rushWin', at: b.at, coins: bonus, points: 300 });
+      }
+      if (layers.get(b.plateId) > 0) {
+        layers.delete(b.plateId);
+        const fl = activeFlavours();
+        const np = spawner.fresh([rng.pick(fl), rng.pick(fl)], 2 + rng.int(2));
+        sortSlices(np);
+        board.set(...b.at, np);
+        addCoins(CONFIG.twists.double.coins);
+        hits.push({ type: 'reload', at: b.at, plate: clone(np), coins: CONFIG.twists.double.coins });
+        woke.push([...b.at]);
+      }
       if (st.combo >= 5) stamp('combo5');
 
       const flav = FLAVOURS.find((f) => f.id === b.f);
@@ -94,6 +232,8 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         const res = letters.light(t.li);
         if (!res.ok) { addCoins(CONFIG.coins.dupLetter); out.push({ type: 'letter', li: t.li, at: b.at, dup: true }); continue; }
         out.push({ type: 'letter', li: t.li, at: b.at, letter: WORD[t.li] });
+        const lock = board.tiles.findIndex((x) => x?.kind === 'lock');
+        if (lock >= 0) out.push({ ...removeTile(lock % board.cols, Math.floor(lock / board.cols), true), key: true });
         if (res.spelled) {
           st.spelled++; st.mult++; st.fever = CONFIG.feverPlacements;
           save.stats.swizzys++;
@@ -103,6 +243,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
           out.push({ type: 'fever', on: true, mult: st.mult, coins: CONFIG.coins.swizzy });
         }
       }
+      out.push(...hits);
       if (rotations() > before) { const fl = activeFlavours(); out.push({ type: 'newFlavour', f: fl[fl.length - 1] }); }
     }
     return out;
@@ -124,8 +265,20 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   function afterMove(beats, countPlacement) {
     if (countPlacement) {
       st.placements++;
+      for (const [id, n] of rushes) {
+        const at = board.find(id);
+        if (!at) { rushes.delete(id); continue; }
+        if (n - 1 <= 0) { rushes.delete(id); beats.push({ type: 'rushEnd', at, plateId: id }); }
+        else { rushes.set(id, n - 1); beats.push({ type: 'rushTick', at, plateId: id, moves: n - 1 }); }
+      }
+      maybeSpawnTile(beats);
+      maybeRush(beats);
+      settle(beats);
     }
-    if (tray.every((p) => !p)) beats.push(refill());
+    if (tray.every((p) => !p)) {
+      const t = refill(); beats.push(t);
+      for (const p of tray) if (p?.special) introduce(p.special, beats);
+    }
     beats.push(snapshot());
     if (isOver()) { st.over = true; beats.push({ type: 'over' }); }
     onSave();
@@ -137,19 +290,35 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const api = {
     state: st, board, letters,
     get tray() { return tray; },
-    start() { return [refill(), snapshot()]; },
+    start() { return [...lockCells(), refill(), snapshot()]; },
+
+    /** Tap a sleepy kitten: three taps wakes her up. */
+    tapTile(c, r) {
+      const t = board.tile(c, r);
+      if (st.over || !t || t.kind !== 'nap') return null;
+      t.hp--;
+      const beats = t.hp > 0 ? [{ type: 'tileHit', at: [c, r], id: t.id, kind: t.kind, hp: t.hp, tap: true }] : [removeTile(c, r, true)];
+      return afterMove(beats, false);
+    },
 
     /** @returns beats[] or null if the move is illegal */
     tryPlace(i, c, r) {
-      if (st.over || !tray[i] || !board.inside(c, r) || board.get(c, r)) return null;
+      if (st.over || !tray[i] || !board.free(c, r)) return null;
       const plate = tray[i]; tray[i] = null;
       board.set(c, r, plate);
       st.combo = 0;
       const wasFever = st.fever > 0;
       if (wasFever) st.fever--;
       const beats = [{ type: 'place', trayIndex: i, at: [c, r], plateId: plate.id }];
-      const w = adoptWild(plate, c, r); if (w) beats.push(w);
-      beats.push(...score(resolve(board, [[c, r]], CONFIG.plateSize).beats));
+      let start = [[c, r]];
+      if (plate.special === 'cherry') start = cherryPop(plate, c, r, beats);
+      else if (plate.special === 'gift') { plate.boxed = true; start = []; }
+      else {
+        if (plate.special === 'double') { layers.set(plate.id, 1); delete plate.special; }
+        const w = adoptWild(plate, c, r); if (w) beats.push(w);
+      }
+      beats.push(...score(resolve(board, start, CONFIG.plateSize).beats));
+      settle(beats);
       if (wasFever && st.fever === 0 && !beats.some((b) => b.type === 'fever')) beats.push({ type: 'fever', on: false });
       return afterMove(beats, true);
     },
@@ -166,9 +335,12 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       if (st.over || !(save.boosters[kind] > 0)) return null;
       let beats = null;
       if (kind === 'hammer') {
+        if (board.tile(...args.at)) beats = [removeTile(...args.at, false)];
+        else {
         const p = board.get(...args.at); if (!p) return null;
         board.set(...args.at, null);
         beats = [{ type: 'smash', at: [...args.at], plateId: p.id }];
+        }
       } else if (kind === 'shuffle') {
         const ctx = spawnCtx();
         // letters on the old tray go back into the pool
@@ -198,12 +370,13 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         // Cat Avalanche: a stampede of cats gobbles every plate on the board
         const plates = [];
         board.forEach((q, c, r) => { if (q) { plates.push({ at: [c, r], plateId: q.id }); board.set(c, r, null); } });
-        if (!plates.length) return null;
+        const tilesGone = []; board.forEach((q, c, r) => { if (board.tile(c, r)) tilesGone.push(removeTile(c, r, false)); });
+        if (!plates.length && !tilesGone.length) return null;
         st.combo = 0;
-        beats = [{ type: 'avalanche', plates }];
+        beats = [{ type: 'avalanche', plates }, ...tilesGone];
       } else if (kind === 'swap') {
         const pa = board.get(...args.a), pb = board.get(...args.b);
-        if (!pa && !pb) return null;
+        if ((!pa && !pb) || board.tile(...args.a) || board.tile(...args.b)) return null;
         board.set(...args.a, pb); board.set(...args.b, pa);
         st.combo = 0;
         beats = [{ type: 'swap', a: [...args.a], b: [...args.b] }];
@@ -225,6 +398,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         const p = board.get(c, r); board.set(c, r, null);
         return { type: 'smash', at: [c, r], plateId: p.id };
       });
+      board.forEach((p, c, r) => { if (board.tile(c, r) && beats.length < CONFIG.reviveClears + 2) beats.push(removeTile(c, r, false)); });
       return afterMove(beats, false);
     },
 

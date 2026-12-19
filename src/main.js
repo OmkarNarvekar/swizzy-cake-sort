@@ -61,7 +61,7 @@ const menu = createMenu(ui, {
   onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn }),
+  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn, onDress: () => show('dress') }),
   onSettings: () => show('settings'),
 });
 const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });
@@ -173,7 +173,7 @@ async function boosterTap(id) {
 async function boosterCell(cell) {
   if (!cell && armed?.id !== 'avalanche') return;
   if (armed.id === 'hammer') {
-    if (!view.hasPlate(cell)) return;
+    if (!view.hasPlate(cell) && !view.hasTile(cell)) return;
     armed = null; hud.disarm();
     await play(run.useBooster('hammer', { at: cell }) || []);
   } else if (armed.id === 'swan') {
@@ -198,15 +198,19 @@ async function boosterCell(cell) {
 attachInput(stage, {
   down(x, y) {
     sfx.unlock();
+    view.setPointer(x, y);
     if (screen === 'menu') { view.poke(x, y); return; }
     if (screen === 'dress') { dressPtr = { x0: x, y0: y, x, moved: false }; return; }
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
     if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
-    view.poke(x, y);
+    if (view.poke(x, y)) return;
+    const cell = view.pickCell(x, y);
+    if (cell && view.tileKind(cell) === 'nap' && !busy) { const beats = run.tapTile(...cell); if (beats) play(beats); }
   },
   move(x, y) {
+    view.setPointer(x, y);
     if (screen === 'dress' && dressPtr) { if (Math.abs(x - dressPtr.x0) > 8) dressPtr.moved = true; if (dressPtr.moved) view.spinDress(x - dressPtr.x); dressPtr.x = x; return; }
     if (dragging != null) view.dragTo(x, y);
   },
@@ -219,6 +223,9 @@ attachInput(stage, {
     if (beats) play(beats); else view.dropBack(i);
   },
 });
+
+// mouse hover (desktop) also brushes the flowers
+stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') view.setPointer(e.clientX, e.clientY); });
 
 // ---------------- loop ----------------
 let last = performance.now();
