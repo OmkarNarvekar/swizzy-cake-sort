@@ -169,6 +169,15 @@ function topping(type, fl) {
       for (let i = 0; i < 6; i++) { const m = add(G.sprinkle, cs[i % 5], 1, 1, 1, Math.cos(i * 2.1) * 0.08, 0.012, Math.sin(i * 2.1) * 0.06); m.rotation.set(Math.PI / 2, 0, i); }
       break;
     }
+    case 'candle':
+      add(G.cyl, 0xfff3f8, 0.022, 0.11, 0.022, 0, 0.06, 0); add(G.ball, 0xffb020, 0.028, 0.045, 0.028, 0, 0.14, 0, { emissive: 0xff8a00 });
+      add(G.sprinkle, 0xff5d8f, 1, 1, 1, 0.07, 0.012, 0.03).rotation.set(Math.PI / 2, 0, 1); add(G.sprinkle, 0x4cc9f0, 1, 1, 1, -0.07, 0.012, 0.02).rotation.set(Math.PI / 2, 0, 2);
+      break;
+    case 'star': add(G.ball, 0xffd23f, 0.06, 0.06, 0.06, 0, 0.05, 0, { emissive: 0x9a6a00 }); add(G.ball, 0xffffff, 0.025, 0.025, 0.025, 0.06, 0.03, 0.03); add(G.ball, 0xffffff, 0.02, 0.02, 0.02, -0.06, 0.025, -0.02); break;
+    case 'rainbow': [0xff4f7b, 0xffc400, 0x4fe3ad, 0x5b63ff].forEach((c, i) => add(G.ball, c, 0.035, 0.035, 0.035, (i - 1.5) * 0.05, 0.03, 0)); break;
+    case 'feather': add(G.cone, 0xffffff, 0.05, 0.16, 0.03, 0, 0.08, 0).rotation.z = 0.5; add(G.ball, 0xffd23f, 0.03, 0.03, 0.03, 0.05, 0.03, 0.03); break;
+    case 'holly': add(G.ball, 0x2f8f3a, 0.06, 0.015, 0.03, -0.03, 0.02, 0).rotation.y = 0.6; add(G.ball, 0x2f8f3a, 0.06, 0.015, 0.03, 0.03, 0.02, 0).rotation.y = -0.6; add(G.ball, 0xd7263d, 0.025, 0.025, 0.025, 0, 0.04, 0.01); break;
+    case 'cane': add(G.cyl, 0xffffff, 0.02, 0.1, 0.02, 0, 0.05, 0).rotation.z = 0.3; add(G.cyl, 0xe0145a, 0.022, 0.025, 0.022, -0.012, 0.07, 0).rotation.z = 0.3; add(G.cyl, 0xe0145a, 0.022, 0.025, 0.022, 0.005, 0.03, 0).rotation.z = 0.3; break;
     default: add(G.ball, dark, 0.05, 0.05, 0.05, 0, 0.04, 0);
   }
   return g;

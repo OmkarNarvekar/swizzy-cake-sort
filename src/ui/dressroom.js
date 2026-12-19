@@ -3,18 +3,34 @@
 import { h, coinIco } from './dom.js';
 import { icon } from './icons.js';
 import { sfx } from '../core/audio.js';
+import { moods, treat, MOOD } from '../game/moods.js';
 import { WARDROBE, OUTFIT_SLOTS, SETS, COUPLES, setPrice, couplePrice, cleanOutfit } from '../content/cosmetics.js';
 
 const SHORT = { body: 'Outfits', head: 'Hats', face: 'Glasses', neck: 'Neck', back: 'Back' };
 const CATS = ['pixie', 'oreo'];
 
-export function createDressRoom(root, { getSave, persist, onBack, onWho, onOutfit, onPose, thumb }) {
+export function createDressRoom(root, { getSave, persist, onBack, onWho, onOutfit, onPose, thumb, onPhoto, onTreat }) {
   let who = 'pixie', slot = 'set', pending = null;
   const coinsTxt = h('span', {}, '0');
   const whoBar = h('div', { class: 'dr-who' });
   const slotBar = h('div', { class: 'dr-slots' });
   const strip = h('div', { class: 'dr-strip' });
   const note = h('div', { class: 'dr-note' });
+  const moodBar = h('div', { class: 'dr-mood' });
+  function renderMood() {
+    const m = moods(getSave());
+    const list = who === 'both' ? CATS : [who];
+    moodBar.replaceChildren(...list.flatMap((w) => {
+      const love = m[w].love, full = love >= MOOD.max, name = w === 'oreo' ? 'Oreo' : 'Pixie';
+      return [
+        h('span', { class: 'mood' + (full ? ' full' : '') }, '💗 ', name, h('span', { class: 'meter' }, h('i', { style: `width:${love}%` })), full ? ' Happy!' : ''),
+        full ? null : h('button', { onclick: () => {
+          if (!treat(getSave(), w)) { sfx.play('clear'); flash(getSave().coins < MOOD.treat.price ? 'Need ' + MOOD.treat.price + ' coins' : name + ' is already full of love'); return; }
+          persist(); sfx.play('munch'); onTreat?.(w); flash(name + ' loved that! 🐟'); render();
+        } }, '🐟 ', coinIco(), String(MOOD.treat.price)),
+      ];
+    }).filter(Boolean));
+  }
   let noteT = 0;
   const flash = (m, ms = 1600) => { note.textContent = m; note.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), ms); };
 
@@ -106,6 +122,7 @@ export function createDressRoom(root, { getSave, persist, onBack, onWho, onOutfi
       }));
     }
     renderStrip();
+    renderMood();
   }
 
   function randomLook() {
@@ -134,12 +151,14 @@ export function createDressRoom(root, { getSave, persist, onBack, onWho, onOutfi
       h('button', { class: 'icon-btn', 'aria-label': 'Back', onclick: () => { unpreview(); sfx.play('button'); onBack(); } }, icon('back', 26)),
       whoBar,
       h('span', { class: 'coins' }, coinIco(), coinsTxt)),
-    h('div', { class: 'dr-hint' }, 'Tap to play · drag to turn'),
+    moodBar,
+    h('div', { class: 'dr-hint' }, 'Tap to play · drag to turn · full hearts = a bonus next run'),
     h('div', { class: 'dr-sheet' },
       h('div', { class: 'dr-actions' },
         h('button', { class: 'dr-act', onclick: randomLook }, icon('dice', 22), ' Surprise me'),
         h('button', { class: 'dr-act', onclick: () => { sfx.play('button'); onPose?.(); } }, icon('paw', 22), ' Do a trick'),
-        h('button', { class: 'dr-act', onclick: undress }, '✕ Undress')),
+        h('button', { class: 'dr-act', onclick: undress }, '✕ Undress'),
+        h('button', { class: 'dr-act', onclick: () => { unpreview(); onPhoto?.(who); } }, '📸 Photo')),
       note, slotBar, strip));
   el.style.display = 'none';
   root.append(el);
@@ -147,6 +166,7 @@ export function createDressRoom(root, { getSave, persist, onBack, onWho, onOutfi
     get who() { return who; },
     show(on, pick) { if (on && pick) who = pick; if (!on) unpreview(); el.style.display = on ? '' : 'none'; if (on) render(); },
     sheetHeight: () => el.querySelector('.dr-sheet').offsetHeight,
-    topHeight: () => el.querySelector('.dr-top').offsetHeight,
+    topHeight: () => el.querySelector('.dr-top').offsetHeight + moodBar.offsetHeight + 6,
+    refresh: () => { if (el.style.display !== 'none') render(); },
   };
 }

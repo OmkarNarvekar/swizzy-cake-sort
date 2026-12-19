@@ -14,6 +14,8 @@ export function h(tag, attrs = {}, ...kids) {
 }
 
 export const coinIco = () => h('span', { class: 'coin-ico' });
+/** Text with every 🪙 swapped for the game's own coin icon (so coins look the same everywhere). */
+export const withCoins = (text) => String(text).split('🪙').flatMap((part, i) => (i ? [coinIco(), part] : [part]));
 
 /** Neon SWIZZY sign. lit: boolean[6] */
 export function createSign(lit = new Array(6).fill(true)) {
@@ -63,7 +65,7 @@ export function catFace(who) {
 }
 
 export function toast(root, text) {
-  const t = h('div', { class: 'toast' }, text);
+  const t = h('div', { class: 'toast' }, withCoins(text));
   root.append(t);
   setTimeout(() => t.remove(), 2500);
 }

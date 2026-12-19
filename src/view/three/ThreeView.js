@@ -262,6 +262,25 @@ export class ThreeView {
     return url;
   }
 
+  /** A whole baked cake on its plate, for the Cake Book (data URL, cached). */
+  cakeThumb(f) {
+    const key = STYLE_KEY() + 'cake:' + f;
+    this.thumbs ??= new Map();
+    if (this.thumbs.has(key)) return this.thumbs.get(key);
+    if (!this.thumbKit) this.outfitThumb('oreo', 'head', null, {});
+    const { r, sc, cam, cats } = this.thumbKit;
+    Object.values(cats).forEach((c) => { c.visible = false; });
+    const cake = M.makePlate({ id: -777000, slices: Array.from({ length: 6 }, (_, i) => ({ id: -777001 - i, f })) });
+    cake.userData.slices.forEach((sl) => M.setGap(sl, 0));
+    sc.add(cake);
+    cam.position.set(0, 1.25, 1.55); cam.lookAt(0, 0.12, 0);
+    r.render(sc, cam);
+    const url = r.domElement.toDataURL('image/png');
+    sc.remove(cake);
+    this.thumbs.set(key, url);
+    return url;
+  }
+
   setOutfit(who, outfit) { const c = who === 'oreo' ? this.oreo : this.pixie; if (c) dressCat(c, outfit); }
   setPlateStyle(style) { M.setPlateStyle(style); }
   /** Board "mat" skin: b = { slab, shelf, disc, pattern?, ink?, metal? } */
@@ -371,6 +390,7 @@ export class ThreeView {
   // ---------------- tap-to-play ambience ----------------
   /** Tap on the 3D scene: cats, swans, the title cake and its floating slices react. Returns true if something was hit. */
   poke(x, y) {
+    this.lastPet = null;
     const ndc = new THREE.Vector2((x / this.w) * 2 - 1, -(y / this.h) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const cands = [...this.cats.filter((c) => c.visible), ...this.scene.children.filter((o) => o.userData.isSwan)];
@@ -491,6 +511,7 @@ export class ThreeView {
   /** Tap a cat: she plays one of her 50+ acts. Tap fast for a combo, tap both for a duet. */
   pokeCat(cat) {
     const u = cat.userData;
+    this.lastPet = cat === this.oreo ? 'oreo' : cat === this.pixie ? 'pixie' : null;
     const now = performance.now();
     u.taps = (now - (u.lastTap || 0) < 650) ? (u.taps || 0) + 1 : 1;
     u.lastTap = now;
@@ -1190,6 +1211,10 @@ export class ThreeView {
     this.plates.delete(b.plateId);
     if (this.cellMap.get(key(b.at)) === b.plateId) this.cellMap.delete(key(b.at));
     const fl = FLAVOUR[b.f];
+    if (b.rare || b.bday) {
+      this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.8, 0)), { kind: 'confetti', count: 45, speed: 4, up: 5, gravity: 4, life: 1.8, colors: [0xff3d8b, 0x2de2e6, 0xffe066, 0x9b5de5, 0x06d6a0, 0xffffff] });
+      this.catReact('hop');
+    }
     // close the gaps -> whole cake
     for (const sl of obj.userData.slices.values()) {
       const g0 = sl.userData.gap;
@@ -1393,6 +1418,39 @@ export class ThreeView {
     await Promise.all(runners);
     sfx.play('tada');
   }
+
+  async on_rescue(b) {
+    const cat = b.who === 'oreo' ? this.oreo : this.pixie;
+    sfx.play('meow', { p: b.who === 'oreo' ? 0.85 : 1.2 });
+    this.catReact('hop', cat);
+    this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 3);
+    await wait(0.45);
+    sfx.play('swoosh');
+  }
+
+  on_happy(b) {
+    const cat = b.who === 'oreo' ? this.oreo : this.pixie;
+    sfx.play('purr', { len: 1 });
+    this.catReact('purr', cat);
+    this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 6);
+    return wait(0.3);
+  }
+
+  on_love() {
+    for (const cat of [this.oreo, this.pixie]) this.floatHearts(cat.position.clone().add(new THREE.Vector3(0, 1.3, 0)), 8);
+    this.particles.spawn(new THREE.Vector3(0, 3, 0), { kind: 'confetti', count: 50, speed: 4, up: 5, gravity: 4, life: 2, colors: [0xff3d8b, 0xff9ecf, 0xffffff, 0xffd1ea] });
+    sfx.play('purr', { len: 1.2 });
+    return wait(0.2);
+  }
+
+  on_season() {
+    this.particles.spawn(new THREE.Vector3(0, 3, 0), { kind: 'confetti', count: 60, speed: 4, up: 5, gravity: 4, life: 2.2, colors: [0xff3d8b, 0x2de2e6, 0xffe066, 0x9b5de5, 0x06d6a0] });
+    this.catReact('hop');
+    return wait(0.2);
+  }
+
+  /** The canvas as it looks right now (for photo mode). */
+  grab() { this.render(); return { canvas: this.renderer.domElement, w: this.w, h: this.h }; }
 
   async on_smash(b) {
     const obj = this.plates.get(b.plateId);

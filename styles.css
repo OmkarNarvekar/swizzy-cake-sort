@@ -354,3 +354,55 @@ body.comic .scene-btn, body.comic .sp-card { border: 3px solid var(--cink); box-
 .btn.mega:active { transform: translateY(5px); box-shadow: 0 3px 0 #c61f63; animation: none; }
 @keyframes megaPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 body.comic .btn.mega { box-shadow: 6px 6px 0 var(--cink) !important; }
+.coinrain .coin-ico { width: 30px; height: 30px; }
+.fx .coin-ico, .toast .coin-ico { width: 1em; height: 1em; vertical-align: -0.12em; }
+.sp-card small .coin-ico { width: 12px; height: 12px; vertical-align: -1px; }
+
+/* ---------- love note (every 10th SWIZZY) ---------- */
+.love-note { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(40, 10, 30, 0.45); pointer-events: auto; animation: ln-in 0.35s ease-out; }
+.love-note.out { animation: ln-out 0.35s ease-in forwards; }
+.ln-card { background: linear-gradient(160deg, #fff, #ffe4f0); border-radius: 26px; padding: 30px 26px 22px; max-width: 82vw; text-align: center; box-shadow: 0 10px 0 #f5a3c7, 0 20px 50px rgba(0,0,0,.35); animation: ln-pop 0.6s cubic-bezier(.2,1.6,.4,1); }
+.ln-big { font: 900 30px/1.15 var(--font); color: #e0145a; }
+.ln-small { margin-top: 10px; font: 800 14px var(--font); color: #b06a8a; letter-spacing: 2px; }
+.ln-hearts { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ln-hearts span { position: absolute; bottom: -40px; animation: ln-float 3.2s ease-in infinite; }
+@keyframes ln-float { 0% { transform: translateY(0) scale(.8); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-110vh) scale(1.2) rotate(20deg); opacity: 0; } }
+@keyframes ln-pop { 0% { transform: scale(.3) rotate(-8deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes ln-in { from { opacity: 0; } }
+@keyframes ln-out { to { opacity: 0; } }
+body.comic .ln-card { border: 4px solid var(--cink); box-shadow: 6px 6px 0 var(--cink); }
+
+/* ---------- Cake Diary ---------- */
+.diary h3 { margin: 10px 0 6px; font: 900 16px var(--font); color: var(--navy); }
+.dy-row { display: flex; align-items: center; gap: 10px; background: #fff7ee; border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.dy-row.ready { background: #e6fff4; box-shadow: 0 0 0 2px #4fe3ad inset; }
+.dy-row.claimed { opacity: .6; }
+.dy-txt { flex: 1; font: 800 14px var(--font); text-align: left; }
+.dy-txt small { font-weight: 700; opacity: .7; font-size: 11px; }
+.dy-bar { height: 8px; border-radius: 6px; background: #f1dfcc; margin: 5px 0 2px; overflow: hidden; }
+.dy-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff7ab0, #ffb54d); border-radius: 6px; }
+.dy-rw { font: 900 13px var(--font); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.dy-rw .coin-ico, .dy-bonus .coin-ico, .note .coin-ico { width: 14px; height: 14px; vertical-align: -2px; }
+.dy-done { font: 900 22px var(--font); color: #2bbf86; }
+.dy-bonus { display: flex; align-items: center; gap: 4px; justify-content: center; flex-wrap: wrap; font: 800 13px var(--font); padding: 8px; border-radius: 12px; background: #fff0f6; }
+.dy-bonus.ready { background: #e6fff4; }
+.menu .badge-dot { position: relative; }
+.menu .badge-dot::after { content: ''; position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ff3d6e; box-shadow: 0 0 0 2px #fff; }
+.season-banner { text-align: center; font: 900 18px var(--font); color: #fff; text-shadow: 0 2px 0 var(--navy); margin-top: 8px; animation: megaPulse 1.6s ease-in-out infinite; }
+body.comic .dy-row { border: 3px solid var(--cink); }
+.bk .cake-img { width: 76px; height: 76px; display: block; margin: -4px auto 2px; }
+.bk.locked .cake-img { filter: grayscale(1) brightness(1.1) opacity(.35); }
+.bk.rare { box-shadow: 0 0 0 2px #ffd23f inset; }
+.photo-flash { position: fixed; inset: 0; background: #fff; z-index: 90; pointer-events: none; animation: ln-out 0.45s ease-out forwards; }
+.photo-panel { max-width: min(420px, 92vw); }
+.photo-img { width: 100%; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); transform: rotate(-1.5deg); }
+.dr-mood { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; pointer-events: auto; }
+.dr-mood .mood { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.92); border-radius: 999px; padding: 4px 10px; font: 900 12px var(--font); color: #e0145a; box-shadow: 0 2px 0 #f5b5cb; }
+.dr-mood .meter { width: 70px; height: 8px; background: #ffe0ec; border-radius: 6px; overflow: hidden; }
+.dr-mood .meter i { display: block; height: 100%; background: linear-gradient(90deg, #ff7ab0, #ff3d8b); }
+.dr-mood .mood.full { animation: megaPulse 1.2s ease-in-out infinite; }
+.dr-mood button { font: 900 12px var(--font); background: #fff; border-radius: 999px; padding: 5px 10px; box-shadow: 0 2px 0 #e6cfb3; display: inline-flex; align-items: center; gap: 3px; }
+.dr-mood .coin-ico { width: 12px; height: 12px; }
+body.comic .dr-mood .mood, body.comic .dr-mood button { border: 2px solid var(--cink); box-shadow: 2px 2px 0 var(--cink); }
+.dr-act { font-size: 12px; padding: 8px 2px; }
+.dr-mood { margin-top: 6px; }

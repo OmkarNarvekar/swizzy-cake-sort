@@ -29,7 +29,7 @@ test('twists appear during long runs and resolve cleanly', () => {
     // a boxed plate never merges while boxed
     run.board.forEach((p) => { if (p?.boxed) assert.ok(p.slices.length > 0); });
   }
-  for (const k of ['tile:lock', 'tileGone:lock', 'tile:nap', 'tileGone:nap', 'tile:frost', 'tileGone:frost', 'twist:gift', 'unwrap', 'twist:double', 'reload', 'twist:cherry', 'cherry', 'rush', 'rushWin']) {
+  for (const k of ['rescue', 'tile:lock', 'tileGone:lock', 'tile:nap', 'tileGone:nap', 'tile:frost', 'tileGone:frost', 'twist:gift', 'unwrap', 'twist:double', 'reload', 'twist:cherry', 'cherry', 'rush', 'rushWin']) {
     assert.ok(seen[k] > 0, 'never saw ' + k + ' ' + JSON.stringify(seen));
   }
 });

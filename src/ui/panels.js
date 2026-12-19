@@ -18,7 +18,7 @@ export function modal(root, panel, onClose) {
 
 export function gameOverPanel(root, sum, { canRevive, onRevive, onAgain, onMenu }) {
   const gap = sum.prevBest - sum.score;
-  const note = sum.newBest ? h('span', { class: 'newbest' }, '★ NEW BEST! +' + CONFIG.coins.newBest + ' 🪙')
+  const note = sum.newBest ? h('span', { class: 'newbest' }, '★ NEW BEST! +' + CONFIG.coins.newBest + ' ', coinIco())
     : gap > 0 && gap < sum.prevBest * 0.25 ? `Only ${gap.toLocaleString()} off your best!` : `Best: ${sum.best.toLocaleString()}`;
   let close;
   const panel = h('div', { class: 'panel' },
@@ -32,7 +32,7 @@ export function gameOverPanel(root, sum, { canRevive, onRevive, onAgain, onMenu 
       h('div', { class: 'stat' }, h('b', {}, '+' + sum.coinsEarned), 'coins earned'),
     ),
     h('div', { class: 'btns' },
-      canRevive ? btn('mint', h('span', {}, 'Keep going · ', String(CONFIG.reviveCost), ' 🪙'), () => { close(); onRevive(); }) : null,
+      canRevive ? btn('mint', h('span', {}, 'Keep going · ', String(CONFIG.reviveCost), ' ', coinIco()), () => { close(); onRevive(); }) : null,
       btn('', 'Play again', () => { close(); onAgain(); }),
       btn('light', 'Menu', () => { close(); onMenu(); }),
     ),
@@ -41,12 +41,14 @@ export function gameOverPanel(root, sum, { canRevive, onRevive, onAgain, onMenu 
   return close;
 }
 
-export function cakeBookPanel(root, save) {
+export function cakeBookPanel(root, save, cakeThumb) {
   const book = h('div', { class: 'book' }, ...FLAVOURS.map((f) => {
     const n = save.book[f.id] || 0;
-    return h('div', { class: 'bk' + (n ? '' : ' locked') },
-      h('div', { class: 'cake', style: `background: conic-gradient(${hex(f.frosting)} 0 50%, ${hex(f.sponge)} 50% 100%)` }),
-      n ? f.name : '???', h('div', { class: 'n' }, n ? `baked ${n}×` : 'not baked yet'));
+    let url = null; try { url = cakeThumb?.(f.id); } catch { url = null; }
+    const art = url ? h('img', { class: 'cake-img', src: url, alt: '' }) : h('div', { class: 'cake', style: `background: conic-gradient(${hex(f.frosting)} 0 50%, ${hex(f.sponge)} 50% 100%)` });
+    const hint = f.rare ? 'a rare visitor' : f.season === 'birthday' ? 'only on 29 May' : f.season === 'christmas' ? 'only in December' : 'not baked yet';
+    return h('div', { class: 'bk' + (n ? '' : ' locked') + (f.rare ? ' rare' : '') }, art,
+      n ? f.name : '???', h('div', { class: 'n' }, n ? `baked ${n}×` : hint));
   }));
   const stamps = h('div', { class: 'stamps' }, ...STAMPS.map((s) => h('div', { class: 'stamp' + (save.book[s.id] ? ' got' : '') }, (save.book[s.id] ? '⭐ ' + s.name : '🔒 ' + s.hint))));
   let close;

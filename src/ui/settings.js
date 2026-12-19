@@ -1,5 +1,5 @@
 // Settings: a cosy kitchen screen. The secret trapdoor lives in its floorboards.
-import { h } from './dom.js';
+import { h, coinIco } from './dom.js';
 import { icon } from './icons.js';
 import { sfx } from '../core/audio.js';
 import { confirmPanel } from './panels.js';
@@ -44,7 +44,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
       return h('button', { class: 'sp-card' + (on ? ' on' : '') + (have ? '' : ' locked'), onclick: () => {
         if (!have) { sfx.play('clear'); note.textContent = `${th.name} is in the Shop → World → Scenes`; return; }
         s().theme = id; apply(); sfx.play('whee'); close();
-      } }, h('span', { class: 'sp-art', style: `background:${th.css}` }, have ? (on ? '✓' : '') : '🔒'), h('span', { class: 'sp-nm' }, th.name), have ? null : h('small', {}, '🪙 ' + (SCENE_PRICES[id] || 0).toLocaleString()));
+      } }, h('span', { class: 'sp-art', style: `background:${th.css}` }, have ? (on ? '✓' : '') : '🔒'), h('span', { class: 'sp-nm' }, th.name), have ? null : h('small', {}, coinIco(), ' ' + (SCENE_PRICES[id] || 0).toLocaleString()));
     }));
     const wrap = h('div', { class: 'scene-picker' }, h('div', { class: 'sp-sheet' },
       h('div', { class: 'sp-head' }, h('h3', {}, 'Choose a scene'), h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => { sfx.play('button'); close(); } }, '✕')),
