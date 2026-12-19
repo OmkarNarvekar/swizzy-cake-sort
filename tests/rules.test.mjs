@@ -80,3 +80,22 @@ test('no ping-pong between two plates with equal counts', () => {
   const transfers = beats.filter((x) => x.type === 'transfer').length;
   assert.ok(transfers <= 3, `transfers ${transfers}, steps ${steps}`);
 });
+
+test('boosters: swan lift removes one flavour board-wide, avalanche clears the board', () => {
+  const save = defaultSave(); save.boosters.swan = 1; save.boosters.avalanche = 1;
+  const run = createRun({ save, seed: 9 });
+  run.start();
+  for (let i = 0; i < 3; i++) { const t = run.tray.findIndex(Boolean); if (t < 0) break; const cells = []; run.board.forEach((p, c, r) => !p && cells.push([c, r])); run.tryPlace(t, ...cells[cells.length - 1 - i * 3]); }
+  let at = null; run.board.forEach((p, c, r) => { if (p && !at) at = [c, r]; });
+  assert.ok(at, 'a plate on the board');
+  const beats = run.useBooster('swan', { at });
+  assert.ok(beats);
+  const lift = beats.find((b) => b.type === 'lift');
+  run.board.forEach((p) => p && assert.ok(!p.slices.some((s) => s.f === lift.f)));
+  assert.equal(save.boosters.swan, 0);
+  const placed = []; run.board.forEach((p) => p && placed.push(p));
+  if (placed.length) {
+    assert.ok(run.useBooster('avalanche'));
+    assert.equal(run.board.emptyCount(), 20);
+  }
+});

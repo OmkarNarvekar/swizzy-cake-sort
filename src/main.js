@@ -12,7 +12,10 @@ import { createMenu } from './ui/menu.js';
 import { createSlot } from './ui/slot.js';
 import { createSettings } from './ui/settings.js';
 import { defaultSave } from './core/storage.js';
-import { gameOverPanel, cakeBookPanel, recordsPanel, shopPanel, confirmPanel } from './ui/panels.js';
+import { gameOverPanel, cakeBookPanel, recordsPanel, confirmPanel } from './ui/panels.js';
+import { openShop } from './ui/shop.js';
+import { THEMES } from './view/three/ThreeView.js';
+import { PLATES } from './content/cosmetics.js';
 
 const stage = document.getElementById('stage');
 const ui = document.getElementById('ui');
@@ -20,11 +23,17 @@ let save = loadSave();
 if (save.muted && save.settings.sfx) { save.settings.sfx = false; save.muted = false; } // migrate old mute flag
 function applySettings(st) { if (view) view.setTheme(st.theme); sfx.setMuted(!st.sfx); sfx.setVolume(st.volume); if (view) view.reduceMotion = st.reduceMotion; }
 const persist = () => saveSave(save);
+function applyCosmetics() {
+  const c = save.cosmetics;
+  view.setOutfit('oreo', c.oreo); view.setOutfit('pixie', c.pixie);
+  view.setPlateStyle(PLATES.find((p) => p.id === c.plate) || PLATES[0]);
+}
 
 document.body.classList.toggle('comic', save.settings.style === 'comic');
 const view = createView(save.settings.style);
 view.init(stage);
 applySettings(save.settings);
+applyCosmetics();
 
 let run = null;
 let busy = false;
@@ -49,7 +58,7 @@ const menu = createMenu(ui, {
   onDaily: () => startRun('daily'),
   onBook: () => cakeBookPanel(ui, save),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => shopPanel(ui, save, { onBuy: (id) => { const ok = buy(id); menu.refresh(); return ok; } }),
+  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh() }),
   onSettings: () => show('settings'),
 });
 const slot = createSlot(ui, { getSave: () => save, persist, onBack: () => show('settings') });
@@ -58,7 +67,7 @@ const settings = createSettings(ui, {
   onBack: () => show('menu'),
   onSecret: () => show('slot'),
   onChange: applySettings,
-  onReset: () => { save = defaultSave(); persist(); applySettings(save.settings); show('menu'); },
+  onReset: () => { save = defaultSave(); persist(); applySettings(save.settings); applyCosmetics(); show('menu'); },
 });
 
 function show(name) {
@@ -148,11 +157,20 @@ async function boosterTap(id) {
 }
 
 async function boosterCell(cell) {
-  if (!cell) return;
+  if (!cell && armed?.id !== 'avalanche') return;
   if (armed.id === 'hammer') {
     if (!view.hasPlate(cell)) return;
     armed = null; hud.disarm();
     await play(run.useBooster('hammer', { at: cell }) || []);
+  } else if (armed.id === 'swan') {
+    if (!view.hasPlate(cell)) return;
+    armed = null; hud.disarm();
+    await play(run.useBooster('swan', { at: cell }) || []);
+  } else if (armed.id === 'avalanche') {
+    armed = null; hud.disarm();
+    const beats = run.useBooster('avalanche');
+    if (!beats) { hud.toast('The board is already empty!'); return; }
+    await play(beats);
   } else if (armed.id === 'swap') {
     if (!armed.first) { if (!view.hasPlate(cell)) return; armed.first = cell; view.highlight(cell, 'pick'); sfx.play('hop'); return; }
     const a = armed.first;

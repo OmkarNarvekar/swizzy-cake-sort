@@ -25,7 +25,7 @@ export const CONFIG = {
   coins: { cake: 5, comboStep: 5, swizzy: 50, gold: 100, newBest: 25, daily: 30, dupLetter: 10 },
 
   // Boosters
-  prices: { hammer: 120, shuffle: 80, swap: 100 },
+  prices: { hammer: 120, shuffle: 80, swap: 100, swan: 250, avalanche: 900 },
   reviveCost: 150,
   reviveClears: 3,
 

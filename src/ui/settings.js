@@ -82,7 +82,8 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     motion.sw.classList.toggle('on', st.reduceMotion);
     vol.value = Math.round(st.volume * 100);
     styleBtns.forEach((b, i) => b.classList.toggle('on', STYLES[i].id === st.style));
-    themeBtns.forEach((b, i) => b.classList.toggle('on', themeIds[i] === st.theme));
+    const owned = getSave().cosmetics?.owned || {};
+    themeBtns.forEach((b, i) => { b.classList.toggle('on', themeIds[i] === st.theme); b.style.display = !THEMES[themeIds[i]].premium || owned['scene:' + themeIds[i]] ? '' : 'none'; });
     onChange(st);
     if (save) persist();
   }

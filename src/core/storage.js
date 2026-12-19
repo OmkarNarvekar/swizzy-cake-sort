@@ -6,7 +6,7 @@ export function defaultSave() {
   return {
     v: VERSION,
     coins: 200,
-    boosters: { hammer: 1, shuffle: 1, swap: 1 },
+    boosters: { hammer: 1, shuffle: 1, swap: 1, swan: 0, avalanche: 0 },
     best: 0,
     daily: { date: '', best: 0, claimed: '' },
     book: {},        // flavourId -> times baked, plus special stamps
@@ -15,6 +15,7 @@ export function defaultSave() {
     slot: { used: 0, windowStart: 0 },
     stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
     history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }
+    cosmetics: { owned: {}, oreo: { head: null, face: null, neck: null }, pixie: { head: null, face: null, neck: null }, plate: 'cream' },
   };
 }
 

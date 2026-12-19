@@ -10,6 +10,8 @@ const BOOSTERS = [
   { id: 'hammer', ico: '🔨', hint: 'Tap a plate to smash it' },
   { id: 'shuffle', ico: '🔀', hint: '' },
   { id: 'swap', ico: '🔁', hint: 'Tap two plates to swap them' },
+  { id: 'swan', ico: '🦢', hint: 'Tap a plate: swans carry off its flavour everywhere' },
+  { id: 'avalanche', ico: '🐈', hint: 'Tap the board to release the cats!' },
 ];
 
 const BURSTS = ['POW!', 'BAM!', 'WHAM!', 'KAPOW!', 'ZOK!', 'KA-BOOM!'];
