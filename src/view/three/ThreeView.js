@@ -1140,8 +1140,11 @@ export class ThreeView {
       const sl = obj.userData.slices.get(id);
       if (!sl || skip.has(id)) return;
       const tgt = M.slotAngle(i);
-      sl.rotation.y = nearAngle(sl.rotation.y, tgt);
-      to(sl.rotation, { y: tgt }, dur, ease.outBack);
+      const y0 = nearAngle(sl.rotation.y, tgt);
+      // each move gets a ticket, so an older, slower one can't drag the slice back
+      const ticket = (sl.userData.move = (sl.userData.move || 0) + 1);
+      sl.userData.slot = tgt;
+      tween({ dur, ease: ease.outBack, onUpdate: (k) => { if (sl.userData.move === ticket) sl.rotation.y = lerp(y0, tgt, k); } });
     });
   }
 
@@ -1152,8 +1155,26 @@ export class ThreeView {
   }
 
   /**
-   * Matching slices pirouette over to their new plate. The two plates turn like a pair of gears:
-   * the giver one way, the catcher the other, with a push from every slice that lands.
+   * Turn the giving plate so the leaving slices face the other plate, and the catching plate so
+   * the gap they will fill faces back. Resolves once both have stopped, lined up.
+   */
+  async lineUp(src, dst, ids, toOrder, speed) {
+    const dx = dst.position.x - src.position.x, dz = dst.position.z - src.position.z;
+    const heading = Math.atan2(-dz, dx);
+    const middle = (angles) => Math.atan2(angles.reduce((n, a) => n + Math.sin(a), 0), angles.reduce((n, a) => n + Math.cos(a), 0)) + M.slotAngle(0.5);
+    const leaving = ids.map((id) => { const sl = src.userData.slices.get(id); return sl.userData.slot ?? sl.rotation.y; });
+    const gap = ids.map((id) => M.slotAngle(toOrder.indexOf(id)));
+    const a = this.spinner(src), b = this.spinner(dst);
+    const da = a.distanceTo(heading - middle(leaving)), db = b.distanceTo(heading + Math.PI - middle(gap));
+    const [quick, full] = CONFIG.spin.aim;
+    const dur = lerp(quick, full, Math.min(1, Math.max(Math.abs(da), Math.abs(db)) / (Math.PI * 2))) * speed;
+    a.aim(da, dur); b.aim(db, dur);
+    await wait(dur + 0.02);
+  }
+
+  /**
+   * Spin, jump, spin: the plates line up slice and gap, the slices hop straight across into it,
+   * then the plates whirl opposite ways like a pair of gears.
    */
   async on_transfer(b) {
     const src = this.plateAt(b.from), dst = this.plateAt(b.to);
@@ -1163,57 +1184,56 @@ export class ThreeView {
     const speed = Math.max(0.6, 1 - (this.chain - 1) * 0.06);
     const way = (b.to[0] - b.from[0] || b.to[1] - b.from[1]) > 0 ? -1 : 1;   // roll in the direction of travel
     const srcHold = src.userData.holder, dstHold = dst.userData.holder;
-    const colour = FLAVOUR[b.f]?.frosting ?? 0xffffff;
     const ids = b.sliceIds.filter((id) => src.userData.slices.has(id));
-    this.layout(dst, b.toOrder, 0.2, new Set(ids));
+    if (!ids.length) return;
+    this.layout(dst, b.toOrder, 0.2, new Set(ids));   // opens the gap
+    if (!calm) await this.lineUp(src, dst, ids, b.toOrder, speed);
 
     const hops = ids.map((id, k) => {
       const sl = src.userData.slices.get(id);
-      // Where the slice is now, measured from the catching plate but ignoring its spin.
-      const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(dstHold.position);
       const slot = M.slotAngle(b.toOrder.indexOf(id));
-      const start = nearAngle(srcHold.rotation.y + sl.rotation.y - dstHold.rotation.y, slot) + dstHold.rotation.y;
+      // Work in the catching plate's space, ignoring its spin, and follow the middle of the slice rather than its tip.
+      const yaw0 = srcHold.rotation.y + sl.rotation.y;
+      const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(dstHold.position).add(MID.clone().applyAxisAngle(UP, yaw0));
       src.userData.slices.delete(id);
       dst.userData.slices.set(id, sl);
+      sl.userData.slot = slot;
+      sl.userData.move = (sl.userData.move || 0) + 1;   // cancels any tidying still under way
       dstHold.add(sl);
+      // Turn round in the air so the tip points at the new plate's centre. Slices that jump together turn the same way.
+      let turn = dstHold.rotation.y + slot - yaw0;
+      turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+      if (!calm && Math.abs(turn) > Math.PI / 2 && Math.sign(turn) !== way) turn += way * Math.PI * 2;
       const wait0 = k * T.stagger * speed, air = (calm ? 0.28 : T.hop) * speed, total = wait0 + air;
       const pose = (u) => {
         const t = ease.inOutSine(u), up = Math.sin(Math.PI * t);
-        const plateYaw = dstHold.rotation.y;
-        const base = lerp(start - plateYaw, slot, t);
-        const twirl = calm ? 0 : way * Math.PI * 2 * t;
-        // cancel the plate's spin so the slice flies straight there
-        sl.position.set(from.x * (1 - t), from.y * (1 - t) + up * T.height, from.z * (1 - t)).applyAxisAngle(UP, -plateYaw);
-        // and twirl around the slice's own middle, not its tip
-        sl.position.add(MID.clone().applyAxisAngle(UP, base)).sub(MID.clone().applyAxisAngle(UP, base + twirl));
-        sl.rotation.set(0, base + twirl, 0);
+        const plateYaw = dstHold.rotation.y, yaw = plateYaw + slot - turn * (1 - t);
+        sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot).lerp(from, 1 - t).sub(MID.clone().applyAxisAngle(UP, yaw));
+        sl.position.y += up * T.height;
+        sl.position.applyAxisAngle(UP, -plateYaw);
+        sl.rotation.set(0, yaw - plateYaw, 0);
         const st = calm ? 0 : up * T.stretch;
         sl.scale.set(1 - st * 0.4, 1 + st, 1 - st * 0.4);
       };
       pose(0);
-      let hopped = false, caught = false;
+      let hopped = false;
       return tween({
         dur: total, ease: ease.linear,
         onUpdate: (raw) => {
           const u = Math.max(0, (raw * total - wait0) / air);
           if (!hopped && u > 0) { hopped = true; sfx.play('hop', { i: k + (this.chain % 4) }); }
-          // the catcher starts turning just before the first slice arrives
-          if (!calm && k === 0 && !caught && u > 0.55) { caught = true; this.spinner(dst).turn(way); sfx.play('twirl', { i: this.chain % 4 }); }
           pose(Math.min(u, 1));
         },
-      }).then(() => {
-        sl.rotation.y = slot;
-        this.wobble(dst);
-        if (calm) return;
-        const spin = this.spinner(dst);
-        spin.nudge((spin.dir || way) * T.nudge);
-        this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4, colors: [colour, 0xffffff], speed: 2, up: 2, life: 0.6 });
-      });
+      }).then(() => { sl.rotation.y = slot; this.wobble(dst); });
     });
-    this.layout(src, b.fromOrder, 0.25);
-    if (!calm && src.userData.slices.size) this.spinner(src).turn(-way);
     await Promise.all(hops);
     sfx.play('land');
+    this.layout(src, b.fromOrder, 0.25);
+    if (calm) return;
+    sfx.play('twirl', { i: this.chain % 4 });
+    this.spinner(dst).turn(way);
+    if (src.userData.slices.size) this.spinner(src).turn(-way);
+    this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4 + ids.length * 2, colors: [FLAVOUR[b.f]?.frosting ?? 0xffffff, 0xffffff], speed: 2, up: 2, life: 0.6 });
   }
 
   wobble(obj) {
