@@ -68,6 +68,7 @@ const MAJOR = [0, 4, 7, 12, 16, 19, 24];
 const SOUNDS = {
   place: () => { tone({ f0: 220, f1: 90, dur: 0.14, vol: 0.35 }); noise({ dur: 0.06, vol: 0.08, f: 900 }); },
   hop: ({ i = 0 } = {}) => tone({ type: 'triangle', f0: NOTE(72 + MAJOR[i % 7]), f1: NOTE(72 + MAJOR[i % 7]) * 1.5, dur: 0.09, vol: 0.12 }),
+  twirl: ({ i = 0 } = {}) => [0, 1, 2, 3].forEach((k) => tone({ type: 'sine', f0: NOTE(79 + MAJOR[(k + i) % 7]), t: k * 0.05, dur: 0.12, vol: 0.045 })),
   land: () => tone({ f0: 300, f1: 160, dur: 0.07, vol: 0.12 }),
   pop: ({ combo = 1 } = {}) => {
     const base = 67 + Math.min(combo - 1, 8) * 2;

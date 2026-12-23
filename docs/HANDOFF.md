@@ -212,6 +212,8 @@ Tap the trapdoor in the Settings kitchen floor 3 times (it knocks, then swings o
 
 **Themes:** each entry in `THEMES` sets the sky, ground, pattern, river colours, decor kind, whether to use potted flowers, and how often swans appear (`swans`). To add a scene, add a `THEMES` entry, plus a `SCENE_PRICES` entry if it's sold in the shop.
 
+**Transfer spins** (`on_transfer` in `ThreeView.js`, `core/spring.js`): slices pirouette across while the two plates turn opposite ways like gears. Each plate has a springy turntable (`userData.spin`) that turns `userData.holder`, so spins overshoot, settle, and blend when a chain hits the same plate again. A flying slice is parented to the catching plate and cancels that plate's spin until it lands. Reduce motion keeps the plain hop. Tune it all in `CONFIG.spin`.
+
 **Audio** (`core/audio.js`) is fully synthesized with WebAudio, so there are no audio files. iOS needs `sfx.unlock()` on the first tap: it plays a one-sample silent buffer to wake the audio pipeline, and sets `navigator.audioSession.type = 'playback'` where supported, so sound works even with the iPhone's silent switch on.
 
 ---

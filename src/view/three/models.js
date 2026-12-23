@@ -184,7 +184,7 @@ function topping(type, fl) {
 }
 
 // ---------- slice ----------
-const BISECT = new THREE.Vector3(Math.cos(ARC / 2), 0, -Math.sin(ARC / 2));
+export const BISECT = new THREE.Vector3(Math.cos(ARC / 2), 0, -Math.sin(ARC / 2));
 
 /**
  * Slice object: Group pivoting at plate centre (rotate .y to choose a slot).
