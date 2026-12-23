@@ -16,10 +16,11 @@ export const MODES = {
 
 export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const rng = createRng(seed);
-  const spawner = createSpawner(rng);
+  const easy = !!save.settings?.easy;   // fixed for the whole run
+  const spawner = createSpawner(rng, { easy });
   const board = createBoard(CONFIG.board.cols, CONFIG.board.rows);
   const letters = createLetters();
-  const st = { rescued: false, coinBoost: 0, mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
+  const st = { easy, rescued: false, coinBoost: 0, mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
   let tray = [];
   let pendingWild = 0;   // sundae slices owed from thawed frosted cells
   let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
@@ -36,7 +37,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const rotations = () => Math.floor(st.cakes / CONFIG.flavourEvery);
   const activeFlavours = () => {
     const k = CONFIG.startFlavours - EGGS.length + rotations();
-    const win = Math.min(k, CONFIG.maxActive - EGGS.length);
+    const win = Math.min(k, (easy ? CONFIG.easy.maxActive : CONFIG.maxActive) - EGGS.length);
     const out = [];
     for (let i = k - win; i < k; i++) out.push(OTHERS[i % OTHERS.length].id);
     // Seasonal cakes take over the oldest rotating slots, so the mix doesn't get harder.
@@ -71,7 +72,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     if (rareDue) {
       const p = tray.find((q) => !q.special && q.slices.length < CONFIG.plateSize && !q.slices.some((s) => s.tag));
       if (p) { p.slices.push({ f: rareDue.f }); if (--rareDue.left <= 0) rareDue = null; }
-    } else if (st.cakes >= CONFIG.rare.from && rng() < CONFIG.rare.chance) {
+    } else if (!easy && st.cakes >= CONFIG.rare.from && rng() < CONFIG.rare.chance) {
       const f = rng.pick(RARE).id;
       tray[rng.int(tray.length)] = spawner.fresh([f], CONFIG.rare.start);
       rareDue = { f, left: CONFIG.plateSize - CONFIG.rare.start };
@@ -295,9 +296,11 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         if (n - 1 <= 0) { rushes.delete(id); beats.push({ type: 'rushEnd', at, plateId: id }); }
         else { rushes.set(id, n - 1); beats.push({ type: 'rushTick', at, plateId: id, moves: n - 1 }); }
       }
-      maybeLock(beats);
-      maybeSpawnTile(beats);
-      maybeRush(beats);
+      if (!easy) {
+        maybeLock(beats);
+        maybeSpawnTile(beats);
+        maybeRush(beats);
+      }
       settle(beats);
     }
     if (tray.every((p) => !p)) {
@@ -457,14 +460,15 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     /** Call once when the run ends. Returns a summary for the game-over screen. */
     finish() {
       save.stats.runs++;
-      const prevBest = st.mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : save.best;
+      const bestKey = easy ? 'bestEasy' : 'best';
+      const prevBest = st.mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : save[bestKey];
       const newBest = st.score > prevBest;
       let bonus = 0;
       if (st.mode === 'daily') {
         if (save.daily.date !== todayKey()) { save.daily.date = todayKey(); save.daily.best = 0; }
         if (newBest) save.daily.best = st.score;
         if (save.daily.claimed !== todayKey()) { save.daily.claimed = todayKey(); bonus += CONFIG.coins.daily; }
-      } else if (newBest) save.best = st.score;
+      } else if (newBest) save[bestKey] = st.score;
       if (newBest && st.score > 0) bonus += CONFIG.coins.newBest;
       addCoins(bonus);
       // personal records: one entry per day
@@ -472,12 +476,12 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       const h = (save.history[day] ||= { best: 0, daily: 0, runs: 0, cakes: 0, combo: 0, swizzys: 0, coins: 0 });
       h.runs++; h.cakes += st.cakes; h.swizzys += st.spelled; h.coins += st.coinsEarned;
       h.combo = Math.max(h.combo, st.bestCombo);
-      if (st.mode === 'daily') h.daily = Math.max(h.daily, st.score); else h.best = Math.max(h.best, st.score);
+      if (st.mode === 'daily') h.daily = Math.max(h.daily, st.score); else h[bestKey] = Math.max(h[bestKey] || 0, st.score);
       save.stats.bestCombo = Math.max(save.stats.bestCombo, st.bestCombo);
       save.stats.coinsEarned += st.coinsEarned;
       save.stats.playMs += Date.now() - startedAt;
       onSave();
-      return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: newBest && st.score > 0, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, bonus, mode: st.mode };
+      return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: newBest && st.score > 0, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, bonus, mode: st.mode, easy };
     },
   };
   return api;

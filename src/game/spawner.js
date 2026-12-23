@@ -5,12 +5,12 @@ import { makePlate } from './board.js';
 /**
  * ctx = { flavours: string[], cakes: number, unlit: number[] (letter indices free to spawn), outstanding: number }
  */
-export function createSpawner(rng) {
+export function createSpawner(rng, { easy = false } = {}) {
   function plate(ctx) {
     const T = CONFIG.twists;
-    if (ctx.cakes >= T.cherry.from && rng() < T.cherry.chance) return makePlate([], 'cherry');
-    const gift = ctx.cakes >= T.gift.from && rng() < T.gift.chance;
-    const dbl = !gift && ctx.cakes >= T.double.from && rng() < T.double.chance;
+    if (!easy && ctx.cakes >= T.cherry.from && rng() < T.cherry.chance) return makePlate([], 'cherry');
+    const gift = !easy && ctx.cakes >= T.gift.from && rng() < T.gift.chance;
+    const dbl = !easy && !gift && ctx.cakes >= T.double.from && rng() < T.double.chance;
     const n = Math.max(1, rng.weighted(CONFIG.sliceCountWeights));
     const t = Math.min(1, ctx.cakes / CONFIG.mixRampCakes);
     const mw = CONFIG.mixWeights.early.map((e, i) => e + (CONFIG.mixWeights.late[i] - e) * t);
@@ -27,9 +27,9 @@ export function createSpawner(rng) {
 
     // Special tags (one per plate at most).
     const roll = rng();
-    if (roll < CONFIG.wildChance) {
+    if (!easy && roll < CONFIG.wildChance) {
       slices[rng.int(slices.length)] = { f: null, tag: 'wild' };
-    } else if (roll < CONFIG.wildChance + CONFIG.goldChance) {
+    } else if (!easy && roll < CONFIG.wildChance + CONFIG.goldChance) {
       slices[rng.int(slices.length)].tag = 'gold';
     } else if (rng() < CONFIG.letterChance && ctx.outstanding < CONFIG.maxOutstandingLetters && ctx.unlit.length) {
       const li = ctx.unlit.splice(rng.int(ctx.unlit.length), 1)[0];

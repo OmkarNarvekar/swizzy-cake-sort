@@ -106,6 +106,12 @@ Each twist starts only after a number of cakes, so early play is plain sorting. 
 
 The hammer, Cat Avalanche and revive also clear tiles. Swap refuses tile cells.
 
+### Easy mode (`save.settings.easy`, toggle in Settings)
+- Cakes and SWIZZY letters only: no twists or blockers, sundae slices, golden swans or rare visitors, and at most `CONFIG.easy.maxActive` flavours at once. Boosters, fever and seasonal cakes stay.
+- `createRun` reads the setting once, so a change applies from the next run. Any new blocker or surprise needs an `easy` check in `run.js` or `spawner.js`; `tests/easy.test.mjs` fails if one of today's twists gets through.
+- Easy runs have their own best (`save.bestEasy`, and `bestEasy` per day in `save.history`).
+- Diary goals that need a twist are traded for plain ones while it's on, and come back with their progress when it's off (`fitMode` in `game/diary.js`).
+
 ### Spawning (`game/spawner.js`)
 - Picks 1–5 slices and 1–3 flavours per plate, using weights that ramp from `early` to `late` over 40 cakes.
 - Adds at most one special tag per plate: wild 3%, gold 2%, or a letter (16%, max 2 alive at once, only letters not yet lit).
@@ -203,7 +209,7 @@ Every 10th SWIZZY over her lifetime (`save.stats.swizzys % CONFIG.loveEvery`), a
 ---
 
 ## 6. Where to tune things
-Every gameplay number is in **`src/content/config.js`**: board size, spawn odds, letter odds, scoring, coin rewards, booster prices, revive and rescue, twist thresholds (`twists.*.from`, `chance`), rare cakes (`rare`) and the love-note interval (`loveEvery`).
+Every gameplay number is in **`src/content/config.js`**: board size, spawn odds, letter odds, scoring, coin rewards, booster prices, revive and rescue, twist thresholds (`twists.*.from`, `chance`), rare cakes (`rare`), easy mode (`easy`), how long on-screen text stays (`text`) and the love-note interval (`loveEvery`).
 
 Content is data:
 - add a cake: one line in `content/flavours.js`

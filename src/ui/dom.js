@@ -1,6 +1,7 @@
 // Tiny DOM helpers + shared art (neon sign, coin icon, cat faces).
 import { WORD } from '../game/letters.js';
 import { sfx } from '../core/audio.js';
+import { CONFIG } from '../content/config.js';
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -64,8 +65,15 @@ export function catFace(who) {
   return (faceCache[who] = c.toDataURL());
 }
 
+/** Message bubble. Several stack up instead of covering each other, and longer ones stay longer. */
 export function toast(root, text) {
-  const t = h('div', { class: 'toast' }, withCoins(text));
-  root.append(t);
-  setTimeout(() => t.remove(), 2500);
+  const T = CONFIG.text, ui = root.closest('#ui') || root;
+  let stack = ui.querySelector(':scope > .toasts');
+  if (!stack) ui.append(stack = h('div', { class: 'toasts' }));
+  [...stack.children].find((x) => x.dataset.text === text)?.remove();   // same message again: just restart it
+  while (stack.children.length >= T.maxBubbles) stack.firstChild.remove();
+  const secs = Math.min(T.bubbleMax, Math.max(T.bubbleMin, text.length * T.perChar));
+  const t = h('div', { class: 'toast', 'data-text': text, style: `animation-duration:${secs}s` }, withCoins(text));
+  t.addEventListener('animationend', () => t.remove());
+  stack.append(t);
 }
