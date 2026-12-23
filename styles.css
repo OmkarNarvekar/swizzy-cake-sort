@@ -694,13 +694,8 @@ body.comic .club-tile, body.comic .felt, body.comic .river, body.comic .curtain,
 .tt-tail { width: 78%; height: 58%; border: 13px solid #26252b; border-color: #26252b #26252b #26252b transparent; border-radius: 50%; } .tt-tile.ouch { background: #ff8fb1 !important; animation: shake .1s 5 alternate; } .tt-tile.missed { background: #ffe9a8 !important; }
 
 /* Lucky Claw */
-.cl-rail { position: absolute; left: 0; right: 0; top: 0; height: 14px; background: repeating-linear-gradient(90deg, #ffc93c 0 14px, #ff5d9e 14px 28px); }
-.cl-rig { position: absolute; top: 10px; left: 50%; width: 78px; margin-left: -39px; --y: 0px; z-index: 2; } .cl-cable { width: 6px; height: calc(18px + var(--y)); margin: 0 auto; background: #c9cfdf; }
-.claw { width: 78px; height: 70px; margin-top: -4px; } .claw .jaw { transition: transform .2s; transform-origin: 50px 28px; } .claw .jaw.l { transform: rotate(16deg); } .claw .jaw.r { transform: rotate(-16deg); } .cl-rig.shut .jaw { transform: none; }
-.cl-pit { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; } .cl-pit::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: #ff5d9e; border-top: 3px solid #3a2622; }
-.cl-toy { position: absolute; bottom: 10px; width: 19%; margin-left: -9.5%; display: grid; justify-items: center; --lift: 0px; --tilt: 0deg; animation: clin .35s var(--d) backwards; } @keyframes clin { from { transform: translateY(-70px); opacity: 0; } }
-.cl-toy .toy { width: 100%; max-width: 84px; aspect-ratio: 100 / 104; transform: translateY(var(--lift)) rotate(var(--tilt)); } .cl-toy b { position: relative; z-index: 1; margin-top: 0; font: 900 14px/1 var(--font); color: #fff; }
-.cl-toy.won { z-index: 3; } .cl-toy.won .toy { animation: pulse .3s infinite alternate; } .toy-swan { filter: drop-shadow(0 0 8px #ffe066); }
+.cl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+.toy-swan { filter: drop-shadow(0 0 8px #ffe066); }
 body.comic .ce-stage, body.comic .jar-row { border: 3px solid var(--cink); }
 .cellar .cas-bar small .coin-ico { width: 13px; height: 13px; vertical-align: -2px; }
 @media (min-height: 800px) { .cellar .club-art { height: 66px; } }

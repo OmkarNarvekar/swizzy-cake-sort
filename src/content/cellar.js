@@ -23,7 +23,7 @@ export const CELLAR = {
   ],
   // Don't Wake Oreo: tiles on the floor, one of them has his tail on it.
   tiles: 12,
-  // Lucky Claw: hold = chance the claw keeps its grip.
+  // Lucky Claw: hold = chance the claw keeps its grip, swanChance = chance per go that the swan drops in.
   claw: {
     spots: 5, swanChance: 0.06,
     toys: [

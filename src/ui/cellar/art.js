@@ -24,4 +24,15 @@ export const jarEl = (fill = 0.5) => {
   const coins = [[30, 0], [50, -3], [69, 1], [40, 13], [60, 12]].map(([x, d]) => `<ellipse cx="${x}" cy="${y + 4 + d}" rx="10" ry="6" fill="#ffd95c" stroke="#c77f00" stroke-width="2"/>`).join('');
   return svg('0 0 100 104', `<path d="M18 30 Q14 34 14 44 V84 Q14 98 28 98 H72 Q86 98 86 84 V44 Q86 34 82 30 Z" fill="#e6f6ff"/><path d="M17 ${y} H83 V84 Q83 95 72 95 H28 Q17 95 17 84 Z" fill="#ffc93c" stroke="none"/>${coins}<path d="M18 30 Q14 34 14 44 V84 Q14 98 28 98 H72 Q86 98 86 84 V44 Q86 34 82 30 Z" fill="none"/><path d="M25 46 V74" stroke="#fff" stroke-width="5"/><rect x="18" y="14" width="64" height="16" rx="6" fill="#ff5c8a"/>`, 'jar');
 };
-export const clawEl = () => svg('0 0 100 90', '<g class="jaw l"><path d="M42 26 Q12 34 18 62 L34 80 L30 60 Q28 46 46 38 Z" fill="#c9cfdf"/></g><g class="jaw r"><path d="M58 26 Q88 34 82 62 L66 80 L70 60 Q72 46 54 38 Z" fill="#c9cfdf"/></g><rect x="34" y="6" width="32" height="30" rx="9" fill="#ff5c8a"/><circle cx="50" cy="21" r="5" fill="#ffe066"/>', 'claw');
+
+/** A toy as a bitmap for canvas games: { cv, ready }. toyImage.onReady fires as each one finishes loading. */
+const bitmaps = {};
+export function toyImage(id) {
+  if (bitmaps[id]) return bitmaps[id];
+  const w = 300, hh = 312, cv = document.createElement('canvas'), im = new Image(); cv.width = w; cv.height = hh;
+  const bmp = (bitmaps[id] = { cv, ready: false });
+  im.onload = () => { cv.getContext('2d').drawImage(im, 0, 0, w, hh); bmp.ready = true; toyImage.onReady?.(); };
+  im.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}" viewBox="0 0 100 104"><g stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${TOYS[id]}</g></svg>`);
+  return bmp;
+}
+toyImage.onReady = null;

@@ -45,11 +45,15 @@ export const tilesX = (safe) => (safe ? Math.round((CELLAR.tiles / (CELLAR.tiles
 
 // ---------- Lucky Claw ----------
 export function stockClaw(rng) {
-  const { spots, toys, swan, swanChance } = CELLAR.claw;
-  const pit = shuffle([...toys, ...Array.from({ length: spots - toys.length }, () => rng.pick(toys))], rng);
-  if (rng() < swanChance) pit[rng.int(spots)] = swan;
-  return pit;
+  const { spots, toys } = CELLAR.claw;
+  return shuffle([...toys, ...Array.from({ length: spots - toys.length }, () => rng.pick(toys))], rng);
 }
+/** What replaces a won toy: a kind the pit has run out of, or any of them. */
+export function refillToy(left, rng) {
+  const { toys } = CELLAR.claw, gone = toys.filter((t) => !left.includes(t));
+  return rng.pick(gone.length ? gone : toys);
+}
+export const swanVisits = (rng) => rng() < CELLAR.claw.swanChance;
 export const grab = (toy, rng) => rng() < toy.hold;
 
 // ---------- Jackpot jar ----------
