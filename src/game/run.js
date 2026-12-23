@@ -20,8 +20,10 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   const spawner = createSpawner(rng, { easy });
   const board = createBoard(CONFIG.board.cols, CONFIG.board.rows);
   const letters = createLetters();
-  const st = { easy, rescued: false, coinBoost: 0, mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, revived: false, over: false, placements: 0 };
+  const st = { easy, rescued: false, coinBoost: 0, mode, score: 0, coinsEarned: 0, cakes: 0, combo: 0, bestCombo: 0, mult: 1, spelled: 0, fever: 0, heat: 0, revived: false, over: false, placements: 0 };
   let tray = [];
+  let cold = 0;          // placements in a row without a cake (heat only drives sounds and effects, never points)
+  let passedBest = false;
   let pendingWild = 0;   // sundae slices owed from thawed frosted cells
   let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
   const layers = new Map(), rushes = new Map();   // plateId -> extra layers / moves left
@@ -59,10 +61,21 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   function addCoins(n) { if (!n) return; save.coins += n; st.coinsEarned += n; }
   function stamp(id) { const first = !save.book[id]; save.book[id] = (save.book[id] || 0) + 1; return first; }
 
+  const bestKey = easy ? 'bestEasy' : 'best';
+  /** The score to beat: today's for the daily cake, otherwise this mode's best. */
+  const bestSoFar = () => (mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : save[bestKey]);
+  /** Plates that need just one more slice. */
+  function nearlyDone() {
+    const out = [];
+    board.forEach((p, c, r) => { if (p && !p.boxed && p.slices.length === CONFIG.plateSize - 1 && p.slices.every((s) => s.f && s.f === p.slices[0].f)) out.push([c, r]); });
+    return out;
+  }
+
   function snapshot() {
     return {
       type: 'state', score: st.score, mult: st.mult, fever: st.fever, combo: st.combo, lit: letters.lit,
       fill: board.fill(), coins: save.coins, boosters: { ...save.boosters }, cakes: st.cakes,
+      near: nearlyDone(), best: bestSoFar(),
     };
   }
 
@@ -213,6 +226,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       save.stats.cakes++;
       const feverOn = st.fever > 0;
       b.combo = st.combo;
+      b.heat = ++st.heat;
       b.points = CONFIG.cakeScore * st.combo * st.mult * (feverOn ? CONFIG.feverMult : 1);
       let coins = CONFIG.coins.cake + CONFIG.coins.comboStep * (st.combo - 1);
       if (b.tags.some((t) => t.tag === 'gold')) { coins += CONFIG.coins.gold; b.gold = true; b.firstGold = stamp('gold'); save.stats.golds++; }
@@ -255,7 +269,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         if (t.tag !== 'letter') continue;
         const res = letters.light(t.li);
         if (!res.ok) { addCoins(CONFIG.coins.dupLetter); out.push({ type: 'letter', li: t.li, at: b.at, dup: true }); continue; }
-        out.push({ type: 'letter', li: t.li, at: b.at, letter: WORD[t.li] });
+        out.push({ type: 'letter', li: t.li, at: b.at, letter: WORD[t.li], last: res.spelled });
         const lock = board.tiles.findIndex((x) => x?.kind === 'lock');
         if (lock >= 0) out.push({ ...removeTile(lock % board.cols, Math.floor(lock / board.cols), true), key: true });
         if (res.spelled) {
@@ -303,6 +317,11 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       }
       settle(beats);
     }
+    const baked = beats.filter((b) => b.type === 'complete');
+    if (baked.length) cold = 0;
+    else if (countPlacement && ++cold >= CONFIG.juice.coolAfter) st.heat = 0;
+    if (st.combo >= 2 && baked.length) baked[baked.length - 1].finale = true;
+    if (!passedBest && bestSoFar() > 0 && st.score > bestSoFar()) { passedBest = true; beats.push({ type: 'newBest' }); }
     if (tray.every((p) => !p)) {
       const t = refill(); beats.push(t);
       for (const p of tray) if (p?.special) introduce(p.special, beats);
@@ -336,7 +355,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   }
 
   const api = {
-    state: st, board, letters,
+    state: st, board, letters, bestSoFar,
     get tray() { return tray; },
     start() {
       const happy = claimHappy(save).map((b) => ({ type: 'happy', ...b }));
@@ -460,8 +479,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     /** Call once when the run ends. Returns a summary for the game-over screen. */
     finish() {
       save.stats.runs++;
-      const bestKey = easy ? 'bestEasy' : 'best';
-      const prevBest = st.mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : save[bestKey];
+      const prevBest = bestSoFar();
       const newBest = st.score > prevBest;
       let bonus = 0;
       if (st.mode === 'daily') {

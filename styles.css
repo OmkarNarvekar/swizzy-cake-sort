@@ -24,6 +24,14 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 .sign .l.on.c2 { text-shadow: 0 0 4px #fff, 0 0 10px var(--yellow), 0 0 22px #ffb703, 0 0 40px #ffb703; }
 .sign .l.pop { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
 @keyframes pop { 0% { transform: scale(1.8); } 100% { transform: scale(1.06); } }
+.sign .l { position: relative; }
+.sign .l.pop::after { content: ''; position: absolute; left: 50%; top: 50%; width: 1em; height: 1em; margin: -.5em; border-radius: 50%; border: .09em solid #fff; animation: stampring .5s ease-out forwards; pointer-events: none; }
+@keyframes stampring { from { transform: scale(.5); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+.sign.thump { animation: thump .32s ease-out; }
+@keyframes thump { 0% { transform: translateY(5px) scale(.96, .9); } 45% { transform: translateY(-3px) scale(1.03); } 100% { transform: none; } }
+/* the one letter still missing */
+.sign .l.wanted:not(.on) { animation: wanted 1s infinite ease-in-out; }
+@keyframes wanted { 0%, 100% { transform: scale(1); color: #4b4064; } 50% { transform: scale(1.22); color: #e0699a; } }
 .sign.warn .l:not(.on) { animation: flick 1.3s infinite steps(1); }
 .sign.crit { animation: sputter .9s infinite steps(1); }
 .sign.crit .l:not(.on) { animation: flick .5s infinite steps(1); color: #8b2c4f; }
@@ -38,10 +46,15 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 .hud-top .sign { font-size: clamp(30px, 9.5vw, 54px); }
 .hud-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .score { font: 900 24px/1 var(--font); color: #fff; background: rgba(42,35,60,.88); padding: 8px 18px; border-radius: 99px; box-shadow: 0 4px 0 rgba(0,0,0,.18); min-width: 4ch; text-align: center; }
-.chip { background: var(--navy); color: #fff; font: 800 13px var(--font); padding: 4px 9px; border-radius: 99px; }
+.chip { white-space: nowrap; background: var(--navy); color: #fff; font: 800 13px var(--font); padding: 4px 9px; border-radius: 99px; }
 .chip.mult { background: linear-gradient(90deg, var(--pink), #ff8a3d); }
 .chip.fev { background: linear-gradient(90deg, var(--pink), var(--cyan)); animation: pulse .5s infinite alternate; }
 @keyframes pulse { to { transform: scale(1.08); } }
+.best-bar { position: relative; width: 190px; height: 16px; margin-top: 7px; border-radius: 99px; overflow: hidden; background: rgba(42,35,60,.6); }
+.best-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 99px; background: linear-gradient(90deg, #b45cff, var(--pink)); transition: width .5s ease-out; }
+.best-bar span { position: absolute; inset: 0; text-align: center; font: 800 11px/16px var(--font); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.55); white-space: nowrap; }
+.best-bar.close { box-shadow: 0 0 0 2px #ffffffb0; }
+.best-bar.beaten i { background: linear-gradient(90deg, #ffb703, var(--yellow)); } .best-bar.beaten span { color: var(--navy); text-shadow: none; }
 .corner { position: absolute; top: calc(var(--st) + 18px); pointer-events: auto; }
 .corner.left { left: 10px; } .corner.right { right: 10px; }
 .coins { color: var(--ink); text-shadow: none; display: inline-flex; align-items: center; gap: 4px; background: #fff; border-radius: 99px; padding: 5px 10px 5px 6px; font: 900 15px var(--font); box-shadow: 0 3px 0 #e6cfb3; }
@@ -209,6 +222,7 @@ body.comic .shop-tile, body.comic .panel, body.comic .seg, body.comic .toast, bo
 body.comic .boost:active, body.comic .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--cink) !important; }
 body.comic .btn, body.comic .score, body.comic .fx, body.comic .menu .sub { text-transform: uppercase; font-style: italic; letter-spacing: .04em; }
 body.comic .score { background: #ffe14a; color: var(--cink); }
+body.comic .best-bar { box-shadow: 0 0 0 2px var(--cink); }
 body.comic .sign { box-shadow: inset 0 0 0 3px #4a3f63, 0 0 0 3px var(--cink), 6px 6px 0 var(--cink); }
 body.comic .fx { color: #fff; -webkit-text-stroke: 2px var(--cink); paint-order: stroke fill; text-shadow: 3px 3px 0 var(--cink); }
 body.comic .fx.combo { color: #ffe14a; }

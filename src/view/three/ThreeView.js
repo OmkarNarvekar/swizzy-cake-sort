@@ -1,6 +1,6 @@
 // v1 renderer: soft 3D bakery with Three.js. Implements the View contract (see ../View.js).
 import * as THREE from 'three';
-import { tween, to, ease, wait } from '../../core/tween.js';
+import { tween, to, ease, wait, slowMo } from '../../core/tween.js';
 import { createSpin } from '../../core/spring.js';
 import { sfx } from '../../core/audio.js';
 import { CONFIG } from '../../content/config.js';
@@ -104,6 +104,9 @@ function pickAct(list, u, key) {
   recent.push(a.id); if (recent.length > Math.min(8, list.length - 1)) recent.shift();
   return a;
 }
+// What the scene turns into during SWIZZY FEVER. Cakes keep their own light, so flavours stay easy to tell apart.
+const FEVER = { bg: new THREE.Color(0x3b1470), ground: new THREE.Color(0x7a35b8), water: new THREE.Color(0xff4fa3), sky: 1.75, rim: 1.1 };
+const RAINBOW = [0xff3d8b, 0x2de2e6, 0xffe066].map((c) => new THREE.Color(c));
 const UP = new THREE.Vector3(0, 1, 0);
 const MID = M.BISECT.clone().multiplyScalar(M.SLICE_R * 0.6);   // middle of a slice, from its tip
 const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
@@ -128,9 +131,11 @@ export class ThreeView {
     this.camera.layers.enable(1);   // badges / hearts overlay layer
     this.camTarget = new THREE.Vector3(0, 0, 0.4);
     this.camBase = new THREE.Vector3();
-    this.shake = 0;
+    this.shake = 0; this.punch = 0;
+    this.beating = 0;          // beats animating right now
+    this.near = []; this.nudgeT = 0; this.nudged = 0;
 
-    scene.add(new THREE.HemisphereLight(0xfff6ec, 0xb89a88, 2.3));
+    scene.add(this.skyLight = new THREE.HemisphereLight(0xfff6ec, 0xb89a88, 2.3));
     const sun = new THREE.DirectionalLight(0xfff8ef, 1.7);
     sun.position.set(0.6, 12, 5);   // near-overhead, so a cake looks the same in every cell
     sun.castShadow = true;
@@ -142,7 +147,7 @@ export class ThreeView {
 
     const rim = new THREE.DirectionalLight(0xfff0d8, 0.7); // back light: bright edges make things pop
     rim.position.set(0, 7, -10);
-    scene.add(rim);
+    scene.add(rim); this.rimLight = rim;
     const fill = new THREE.DirectionalLight(0xffffff, 1.0);
     fill.position.set(0, 6, 12);
     scene.add(fill);
@@ -155,7 +160,7 @@ export class ThreeView {
     this.tray = [null, null, null];
     this.spinning = new Set(); // plates whose turntable is still moving
     this.drag = null;
-    this.feverOn = false; this.confettiT = 0;
+    this.feverOn = false; this.feverK = 0; this.confettiT = 0;
     this.danger = 0;
     this.swanTimer = 6;
     this.resize();
@@ -325,9 +330,11 @@ export class ThreeView {
     if (this.decor) this.decor.visible = false;
     this.decor = D.decor(th.decor, { bw: BW, bd: BD, stream: STREAM_Z, tray: TRAY_Z }, GROUND_Y);
     if (this.decor) { if (!this.decor.parent) this.scene.add(this.decor); this.decor.visible = this.mode !== 'dress'; }
+    this.calmLook = { bg: new THREE.Color(th.bg), ground: new THREE.Color(th.ground), water: new THREE.Color(th.water) };
     this.themeSwans = th.swans || 1;
     const bank = new THREE.Color(th.water).multiplyScalar(0.62);
     for (const b of this.banks) b.material.color.copy(bank);
+    this.feverLook(this.feverK);
     document.body.style.background = th.css;
   }
 
@@ -919,7 +926,7 @@ export class ThreeView {
     this.plates.clear(); this.cellMap.clear(); this.tray = [null, null, null];
     for (const o of this.tiles.values()) this.scene.remove(o);
     this.tiles.clear();
-    this.spinning.clear(); this.chain = 0;
+    this.spinning.clear(); this.chain = 0; this.near = []; this.punch = 0; this.lastLetter = -1;
     this.drag = null; this.fever(false); this.setDanger(0);
     this.cats.forEach((c) => { c.userData.mood = 'idle'; });
     if (this.oreo.userData.hat) { this.oreo.userData.head.remove(this.oreo.userData.hat); this.oreo.userData.hat = null; }
@@ -929,7 +936,9 @@ export class ThreeView {
 
   beat(b) {
     const h = this['on_' + b.type];
-    return h ? h.call(this, b) : Promise.resolve();
+    if (!h) return Promise.resolve();
+    this.beating++;
+    return h.call(this, b).finally(() => { this.beating--; });
   }
 
   // ---------------- beats ----------------
@@ -1291,7 +1300,12 @@ export class ThreeView {
       tween({ dur: 0.14, onUpdate: (k) => M.setGap(sl, g0 * (1 - k)) });
     }
     await wait(0.12);
-    sfx.play('pop', { combo: b.combo || 1 });
+    const J = CONFIG.juice, heat = b.heat || 1;
+    sfx.play('pop', { heat, finale: b.finale });
+    if (!this.reduceMotion) {
+      if (heat > 1) this.punch = Math.min(J.punch[1], J.punch[0] * heat);
+      if (b.finale) { this.punch = J.punch[1]; slowMo(...J.slow); }
+    }
     const y0 = obj.position.y;
     to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, 0.22, ease.outBack);
     // victory twirl: carries on as the cake leaves, the same way the plate was already turning
@@ -1299,13 +1313,24 @@ export class ThreeView {
     to(obj.rotation, { y: turn }, this.reduceMotion ? 0.22 : CONFIG.spin.twirl, ease.outCubic);
     await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; } });
     const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
-    this.particles.spawn(at, { count: 22, colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2, up: 3.6 });
+    const grow = Math.min(1, (heat - 1) / 6);
+    this.particles.spawn(at, { count: Math.min(J.burst[2], J.burst[0] + J.burst[1] * (heat - 1)), colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2 + grow * 1.6, up: 3.6 + grow, size: 1 + grow * 0.6 });
+    if (b.finale) { this.shockwave(at, fl.frosting); this.particles.spawn(at, { count: 24, kind: 'sparkle', colors: [0xffffff, 0xffe066], emissive: true, speed: 4, up: 4, size: 1.3 }); }
     if (b.gold) this.particles.spawn(at, { count: 26, kind: 'sparkle', colors: [0xffd700, 0xfff1a8], emissive: true, speed: 3.5, up: 4 });
-    if ((b.combo || 1) >= 4 && !this.reduceMotion) this.shake = Math.min(0.35, 0.08 * b.combo);
     if ((b.combo || 1) >= 2) this.catReact('purr');
     else this.catReact('hop', Math.random() < 0.5 ? this.oreo : this.pixie);
     if (!b.gold && !fl.egg && Math.random() < 0.35) this.gobble(obj); else this.sailAway(obj, b);
     await wait(0.1);
+  }
+
+  /** A ring that sweeps out across the board. */
+  shockwave(pos, color) {
+    const ring = new THREE.Mesh(this.ringGeo ||= new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.copy(pos);
+    ring.layers.set(1);   // overlay: no ink outline in comic style
+    this.scene.add(ring);
+    tween({ dur: 0.45, ease: ease.outCubic, onUpdate: (k) => { ring.scale.setScalar(0.4 + k * 2.6); ring.material.opacity = 0.85 * (1 - k); } })
+      .then(() => { this.scene.remove(ring); ring.material.dispose(); });
   }
 
   /** A pair of swans glides in; the lead carries the cake away. Big combos get a heart moment. */
@@ -1565,8 +1590,21 @@ export class ThreeView {
   }
 
   on_fever(b) { this.fever(b.on); if (b.on) { sfx.play('fever'); if (!this.reduceMotion) this.shake = 0.25; } return Promise.resolve(); }
-  on_state(b) { this.setDanger(b.fill); return Promise.resolve(); }
-  on_over() { this.cats.forEach((c) => { c.userData.mood = 'sad'; }); return wait(0.4); }
+  on_letter(b) { if (b.last && !this.reduceMotion) slowMo(...CONFIG.juice.slowSpelled); return Promise.resolve(); }
+  on_newBest() {
+    this.particles.spawn(new THREE.Vector3(0, 3, 0), { kind: 'confetti', count: 50, speed: 4, up: 5, gravity: 4, life: 2, colors: [0xffd700, 0xfff1a8, 0xffffff, 0xff9ecf] });
+    this.catReact('hop'); sfx.play('tada');
+    return Promise.resolve();
+  }
+  on_state(b) {
+    this.near = b.near;
+    const missing = b.lit.flatMap((on, i) => (on ? [] : [i]));
+    this.lastLetter = missing.length === 1 && !this.feverOn ? missing[0] : -1;
+    this.setDanger(b.fill);
+    sfx.music(b.fever > 0);
+    return Promise.resolve();
+  }
+  on_over() { sfx.music(false); this.cats.forEach((c) => { c.userData.mood = 'sad'; }); return wait(0.4); }
 
   // ---------------- cats ----------------
   lookAtPoint(cat, p) { cat.userData.look = p.clone(); }
@@ -1656,16 +1694,54 @@ export class ThreeView {
 
   fever(on) {
     this.feverOn = on;
+    sfx.music(on);
     this.cats.forEach((c) => { c.userData.mood = on ? 'dance' : 'idle'; });
   }
   setDanger(v) {
     this.danger = v;
     if (this.feverOn) return;
-    this.cats.forEach((c) => { if (c.userData.mood !== 'sad') c.userData.mood = v >= CONFIG.danger.warn ? 'worried' : 'idle'; });
+    this.cats.forEach((c) => { if (c.userData.mood !== 'sad') c.userData.mood = v >= CONFIG.danger.crit ? 'worried' : this.lastLetter >= 0 ? 'eager' : v >= CONFIG.danger.warn ? 'worried' : 'idle'; });
+  }
+
+  /** Blend the whole scene between its own colours (0) and fever (1). */
+  feverLook(k) {
+    const c = this.calmLook;
+    this.scene.background.lerpColors(c.bg, FEVER.bg, k); this.scene.fog.color.copy(this.scene.background);
+    this.ground.material.color.lerpColors(c.ground, FEVER.ground, k);
+    this.water.material.color.lerpColors(c.water, FEVER.water, k);
+    this.skyLight.intensity = lerp(2.3, FEVER.sky, k);
+    this.rimLight.intensity = lerp(0.7, FEVER.rim, k);
+    // the back light drifts through the sign's colours (slowly: about six seconds a lap)
+    const at = this.reduceMotion ? 0 : (performance.now() / 2000) % 3, i = Math.floor(at);
+    this.rimLight.color.lerpColors(RAINBOW[i], RAINBOW[(i + 1) % 3], at - i).lerp(new THREE.Color(0xfff0d8), 1 - k);
+  }
+
+  /** The slice carrying the one letter still missing from the sign, if it is in play. */
+  lastLetterSlice() {
+    if (!(this.lastLetter >= 0)) return null;
+    for (const o of [...this.plates.values(), ...this.tray]) for (const sl of o?.userData.slices.values() ?? []) if (sl.userData.slice?.tag === 'letter' && sl.userData.slice.li === this.lastLetter) return sl;
+    return null;
+  }
+
+  /** "So close": plates one slice from done give a little wiggle, sooner while she holds a plate that would finish one. */
+  updateNudges(dt) {
+    if (this.reduceMotion || this.beating || this.mode !== 'game' || !this.near.length) return;
+    const plates = this.near.map((at) => this.plateAt(at)).filter(Boolean);
+    const flav = (o) => o.userData.slices.values().next().value?.userData.slice.f;
+    const held = this.drag && [...this.drag.obj.userData.slices.values()].map((sl) => sl.userData.slice.f);
+    const wanted = held ? plates.filter((o) => held.includes(flav(o))) : [];
+    this.nudgeT += dt;
+    if (!plates.length || this.nudgeT < (wanted.length ? CONFIG.juice.nudgeHeld : CONFIG.juice.nudgeEvery)) return;
+    this.nudgeT = 0;
+    // one at a time, so the board stays calm
+    for (const o of wanted.length ? wanted : [plates[this.nudged++ % plates.length]]) {
+      tween({ dur: 0.6, ease: ease.linear, onUpdate: (k) => { o.rotation.z = this.beating ? 0 : Math.sin(k * Math.PI * 6) * 0.11 * (1 - k); } });
+    }
   }
 
   updateCats(dt) {
-    const focus = this.drag ? this.drag.obj.position : null;
+    const letter = this.lastLetterSlice();
+    const focus = this.drag ? this.drag.obj.position : letter ? letter.getWorldPosition(new THREE.Vector3()) : null;
     for (const cat of this.cats) {
       const u = cat.userData;
       u.t += dt;
@@ -1695,9 +1771,13 @@ export class ThreeView {
         pitch = 0.35;
       }
       if (mood === 'sad') pitch = 0.5;
+      if (mood === 'eager' && !focus) { yaw = cat === this.oreo ? 0.35 : -0.35; pitch = -0.3; }   // no letter in play yet: look up at the sign
       head.rotation.y += (yaw - head.rotation.y) * Math.min(1, dt * 6);
       head.rotation.x += (pitch - head.rotation.x) * Math.min(1, dt * 6);
       head.rotation.z = mood === 'worried' ? Math.sin(u.t * 9) * 0.04 : mood === 'dance' ? Math.sin(u.t * 8) * 0.2 : 0;
+      // leaning in: on tiptoe, tipped towards the board
+      const lean = mood === 'eager' && !u.busy ? 0.24 + Math.sin(u.t * 3) * 0.03 : 0;
+      if (lean || u.lean) { u.lean = Math.abs(lean - (u.lean || 0)) < 0.002 ? lean : lerp(u.lean || 0, lean, Math.min(1, dt * 5)); rig.rotation.x = u.lean; }
       if (mood === 'dance' && !u.busy) {
         rig.position.y = Math.abs(Math.sin(u.t * 8)) * 0.2;
         rig.rotation.z = Math.sin(u.t * 4) * 0.15;
@@ -1750,12 +1830,13 @@ export class ThreeView {
     });
   }
 
-  update(dt) {
+  /** dt: game time (slowed in slow motion). real: the clock on the wall, for whatever is under her finger. */
+  update(dt, real = dt) {
     if (this.mode === 'dress' && this.dressBulbs) { const t = performance.now() / 1000; this.dressBulbs.forEach((b) => { b.material.emissiveIntensity = 0.9 + Math.sin(t * 2.2 + b.userData.ph) * 0.35; }); }
     const t = performance.now() / 1000;
     if (this.drag) {
       const o = this.drag.obj;
-      o.position.lerp(this.drag.target, 1 - Math.exp(-dt * 28));
+      o.position.lerp(this.drag.target, 1 - Math.exp(-real * 28));
       o.rotation.z = THREE.MathUtils.clamp((this.drag.target.x - o.position.x) * 0.4, -0.25, 0.25);
     }
     for (const o of this.spinning) {
@@ -1764,6 +1845,12 @@ export class ThreeView {
       if (spin.resting) this.spinning.delete(o);
     }
     this.particles.update(dt);
+    this.updateNudges(dt);
+    if (this.feverK !== +this.feverOn || this.feverOn) {
+      const step = real / CONFIG.juice.feverFade;
+      this.feverK = THREE.MathUtils.clamp(this.feverK + (this.feverOn ? step : -step), 0, 1);
+      this.feverLook(ease.inOutSine(this.feverK));
+    }
     this.updateFlora(dt, t);
     this.updateCats(dt);
     this.cats.forEach((c) => animateOutfit(c, t));
@@ -1778,10 +1865,15 @@ export class ThreeView {
       });
     }
     for (const r of this.ripples) { r.position.x += dt * 0.6; if (r.position.x > 11) r.position.x = -11; }
-    // letter badges bob
+    // letter badges bob (the last missing letter also swells)
+    const last = this.lastLetterSlice();
     for (const o of [...this.plates.values(), ...this.tray]) {
       if (!o) continue;
-      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) ch.position.y = 0.8 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
+      for (const sl of o.userData.slices.values()) for (const ch of sl.userData.body.children) if (ch.isSprite) {
+        ch.position.y = 0.8 + Math.sin(t * 3 + ch.userData.bob) * 0.05;
+        ch.userData.size ??= ch.scale.x;
+        ch.scale.setScalar(ch.userData.size * (sl === last && !this.reduceMotion ? 1.18 + Math.sin(t * 5) * 0.12 : 1));
+      }
     }
     if (this.feverOn) {
       this.confettiT -= dt;
@@ -1798,6 +1890,8 @@ export class ThreeView {
       cam.position.y += (Math.random() - 0.5) * this.shake;
       this.shake *= Math.exp(-dt * 9);
     }
+    // camera punch: a quick push towards the board
+    if (this.punch > 0.0005) { cam.position.lerp(this.camTarget, this.punch); this.punch *= Math.exp(-dt * 8); }
     cam.lookAt(this.camTarget);
   }
 
