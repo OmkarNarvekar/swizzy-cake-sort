@@ -64,17 +64,30 @@ if (typeof document !== 'undefined') {
 
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
 const MAJOR = [0, 4, 7, 12, 16, 19, 24];
+const CLIMB = [0, 2, 4, 7, 9, 12, 14, 16, 19];   // major pentatonic: every step up sounds sweet
 
 const SOUNDS = {
   place: () => { tone({ f0: 220, f1: 90, dur: 0.14, vol: 0.35 }); noise({ dur: 0.06, vol: 0.08, f: 900 }); },
   hop: ({ i = 0 } = {}) => tone({ type: 'triangle', f0: NOTE(72 + MAJOR[i % 7]), f1: NOTE(72 + MAJOR[i % 7]) * 1.5, dur: 0.09, vol: 0.12 }),
   twirl: ({ i = 0 } = {}) => [0, 1, 2, 3].forEach((k) => tone({ type: 'sine', f0: NOTE(79 + MAJOR[(k + i) % 7]), t: k * 0.05, dur: 0.12, vol: 0.045 })),
   land: () => tone({ f0: 300, f1: 160, dur: 0.07, vol: 0.12 }),
-  pop: ({ combo = 1 } = {}) => {
-    const base = 67 + Math.min(combo - 1, 8) * 2;
+  // A finished cake. Each step of heat climbs the scale; the last cake of a combo lands on a big chord.
+  pop: ({ heat = 1, finale = false } = {}) => {
+    const base = 67 + CLIMB[Math.min(heat, CLIMB.length) - 1];
     noise({ dur: 0.1, vol: 0.15, f: 3000, f1: 600 });
     [0, 4, 7, 12].forEach((s, k) => tone({ type: 'triangle', f0: NOTE(base + s), t: k * 0.055, dur: 0.18, vol: 0.18 }));
+    if (!finale) return;
+    tone({ f0: 150, f1: 45, dur: 0.45, vol: 0.35 });
+    [48, 60, 64, 67, 72, 76].forEach((n) => tone({ type: 'triangle', f0: NOTE(n), t: 0.22, dur: 0.9, vol: 0.07, attack: 0.02 }));
+    [84, 88, 91, 96].forEach((n, k) => tone({ type: 'sine', f0: NOTE(n), t: 0.3 + k * 0.07, dur: 0.4, vol: 0.05 }));
   },
+  // A letter stamped into the sign: a thud and a bell, one note higher for every letter lit.
+  stamp: ({ n = 1 } = {}) => {
+    tone({ f0: 190, f1: 60, dur: 0.16, vol: 0.38 }); noise({ dur: 0.05, vol: 0.14, f: 1200, f1: 300 });
+    const f = NOTE(76 + CLIMB[Math.min(n, 6) - 1]);
+    tone({ type: 'sine', f0: f, dur: 0.6, vol: 0.16 }); tone({ type: 'triangle', f0: f * 1.5, t: 0.04, dur: 0.4, vol: 0.07 });
+  },
+  almost: () => [0, 0.16, 0.6, 0.76].forEach((t, k) => tone({ f0: k % 2 ? 80 : 95, f1: 50, t, dur: 0.14, vol: 0.32 })),   // a heartbeat
   clear: () => tone({ f0: 500, f1: 200, dur: 0.12, vol: 0.08 }),
   letter: () => { tone({ type: 'sine', f0: 1320, dur: 0.5, vol: 0.18 }); tone({ type: 'triangle', f0: 1980, t: 0.05, dur: 0.4, vol: 0.1 }); noise({ dur: 0.3, vol: 0.05, f: 8000, type: 'highpass' }); },
   spelled: () => [60, 64, 67, 72, 76, 79, 84].forEach((n, k) => tone({ type: 'square', f0: NOTE(n), t: k * 0.07, dur: 0.22, vol: 0.07, filter: { type: 'lowpass', f: 3000 } })),
@@ -140,7 +153,31 @@ const SOUNDS = {
   fever: () => [60, 67, 72, 76, 79, 84, 88].forEach((n, k) => tone({ type: 'triangle', f0: NOTE(n), t: k * 0.05, dur: 0.3, vol: 0.12 })),
 };
 
+// Fever music: a bouncy four-bar loop (C, Am, F, G), scheduled a little ahead of time.
+const BEAT = 60 / 132 / 4;   // a sixteenth note
+const BARS = [[48, 60, 64, 67], [45, 57, 60, 64], [41, 53, 57, 60], [43, 55, 59, 62]];
+const RIFF = [3, null, 1, null, 2, 3, null, 1, null, 2, 3, null, 2, null, 1, 2];
+let loop = null;   // { id, step, at }
+function loopStep(step, t) {
+  const s = step % 16, bar = BARS[Math.floor(step / 16) % 4];
+  if (s % 4 === 0) tone({ t, f0: 130, f1: 45, dur: 0.12, vol: 0.2 });
+  if (s % 4 === 2) noise({ t, dur: 0.03, vol: 0.05, f: 8000, type: 'highpass' });
+  if (s % 8 === 0 || s % 8 === 3 || s % 8 === 6) tone({ type: 'triangle', t, f0: NOTE(bar[0]), dur: 0.16, vol: 0.13 });
+  if (RIFF[s] != null) tone({ type: 'square', t, f0: NOTE(bar[RIFF[s]] + 12), dur: 0.12, vol: 0.028, filter: { type: 'lowpass', f: 2600 } });
+}
+function pumpLoop() {
+  if (!ctx || ctx.state !== 'running' || muted || document.hidden) { loop.at = 0; return; }
+  if (loop.at < ctx.currentTime) loop.at = ctx.currentTime + 0.05;   // first note, or back from a pause
+  while (loop.at < ctx.currentTime + 0.3) { loopStep(loop.step++, loop.at - ctx.currentTime); loop.at += BEAT; }
+}
+
 export const sfx = {
+  /** Turn the fever music on or off. Safe to call again with the same value. */
+  music(on) {
+    if (on === !!loop) return;
+    if (on) loop = { step: 0, at: 0, id: setInterval(pumpLoop, 100) };
+    else { clearInterval(loop.id); loop = null; }
+  },
   unlock,
   setMuted(m) { muted = m; },
   setVolume(v) { vol = v; if (master) master.gain.value = 0.55 * v; },

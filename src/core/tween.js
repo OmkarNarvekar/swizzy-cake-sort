@@ -38,6 +38,20 @@ export function to(obj, props, dur = 0.3, e = ease.outQuad, delay = 0) {
   });
 }
 
+/**
+ * Slow motion: the game clock drops to `scale` for `secs` real seconds, then eases back to normal.
+ * The main loop runs its frame time through gameDt(); anything the player holds should use real time.
+ */
+let slow = null;
+export function slowMo(scale, secs) { slow = { scale, secs, t: 0 }; }
+export function gameDt(dt) {
+  if (!slow) return dt;
+  slow.t += dt;
+  const k = slow.t / slow.secs;
+  if (k >= 1) { slow = null; return dt; }
+  return dt * (k < 0.6 ? slow.scale : slow.scale + (1 - slow.scale) * ((k - 0.6) / 0.4));
+}
+
 export const wait = (sec) => tween({ dur: sec });
 
 export function updateTweens(dt) {

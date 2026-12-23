@@ -19,7 +19,7 @@ export function createParticles(scene) {
     pool.push(m);
   }
 
-  function spawn(pos, { count = 16, colors = [0xff5d8f, 0x4cc9f0, 0xffd166, 0x06d6a0, 0x9b5de5], kind = 'sprinkle', speed = 3, up = 3, life = 0.9, gravity = 9, spread = 0.2, emissive = false } = {}) {
+  function spawn(pos, { count = 16, colors = [0xff5d8f, 0x4cc9f0, 0xffd166, 0x06d6a0, 0x9b5de5], kind = 'sprinkle', speed = 3, up = 3, life = 0.9, gravity = 9, spread = 0.2, emissive = false, size = 1 } = {}) {
     for (let i = 0; i < count; i++) {
       const m = pool.pop();
       if (!m) return;
@@ -30,9 +30,9 @@ export function createParticles(scene) {
       m.position.set(pos.x + (Math.random() - 0.5) * spread, pos.y + (Math.random() - 0.5) * spread, pos.z + (Math.random() - 0.5) * spread);
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.4 + Math.random() * 0.6);
-      m.userData = { v: new THREE.Vector3(Math.cos(a) * s, up * (0.6 + Math.random() * 0.6), Math.sin(a) * s), spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10), life, t: 0, g: gravity, drag: kind === 'confetti' ? 2.5 : 0.6 };
+      m.userData = { v: new THREE.Vector3(Math.cos(a) * s, up * (0.6 + Math.random() * 0.6), Math.sin(a) * s), spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10), life, t: 0, size, g: gravity, drag: kind === 'confetti' ? 2.5 : 0.6 };
       m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      m.scale.setScalar(1);
+      m.scale.setScalar(size);
       m.visible = true;
       live.push(m);
     }
@@ -48,7 +48,7 @@ export function createParticles(scene) {
       m.position.addScaledVector(u.v, dt);
       m.rotation.x += u.spin.x * dt; m.rotation.y += u.spin.y * dt; m.rotation.z += u.spin.z * dt;
       const k = u.t / u.life;
-      m.scale.setScalar(k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1);
+      m.scale.setScalar(u.size * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1));
     }
   }
 

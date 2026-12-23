@@ -92,6 +92,14 @@ Every call returns beats, or `null` if the move is illegal.
   2. then a paid **revive** (150 coins, clears 3 plates),
   3. then the game-over panel.
 
+### Pop: heat, finales and near-misses
+None of this changes points or rules; it only tells the view and HUD how big to go. Numbers are in `CONFIG.juice`.
+- **Heat** (`b.heat` on `complete`): counts cakes baked close together, across moves. Each step plays a higher note with a bigger burst and camera push. Two moves without a cake reset it (`coolAfter`). It exists because combos within one move are rare (about 2% of a simple bot's moves).
+- **Finale** (`b.finale`): the last cake of a real combo (2+ in one move) gets slow motion (`slowMo` in `core/tween.js`), a shockwave and a chord. Lone cakes stay calm on purpose.
+- **SWIZZY:** letters stamp into the sign. At five of six (`view.lastLetter`), the missing letter pulses and the cats lean in and watch it. `letter.last` marks the finishing one. Fever fades the scene into its own colours (`FEVER`, `feverLook` in ThreeView) and plays a synthesized loop (`sfx.music`).
+- **So close:** `state.near` lists plates one slice from done; one wiggles every few seconds, or sooner while she holds a plate that would finish it. `state.best` drives the bar under the score, and a `newBest` beat fires once when she passes it.
+- **Reduce motion** turns off the wiggles, camera push, slow motion and colour drift.
+
 ### Twists and blockers (all in `run.js`, tuned in `CONFIG.twists`)
 Each twist starts only after a number of cakes, so early play is plain sorting. The first time a twist appears ever, the HUD explains it (`seen` in the save). Tapping any blocker shows its tip (`hud.tip`).
 
