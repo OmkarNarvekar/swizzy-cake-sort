@@ -1,16 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spin, spinsAvailable, useSpin } from '../src/game/slotlogic.js';
+import { spin } from '../src/game/slotlogic.js';
 import { createRng } from '../src/core/rng.js';
-
-test('spin refill: 5 spins, back after 5 minutes', () => {
-  const slot = { used: 0, windowStart: 0 }, t = 1_000_000;
-  for (let i = 0; i < 5; i++) assert.ok(useSpin(slot, t + i));
-  assert.equal(useSpin(slot, t + 10), false);
-  assert.equal(spinsAvailable(slot, t + 4 * 60_000).count, 0);
-  assert.equal(spinsAvailable(slot, t + 5 * 60_000).count, 5);
-  assert.ok(useSpin(slot, t + 5 * 60_000));
-});
 
 test('payout rate is regular (40-60%) and jackpots happen', () => {
   const rng = createRng(42);

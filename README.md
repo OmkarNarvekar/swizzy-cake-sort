@@ -19,10 +19,10 @@ There's no build step: just HTML and ES modules, with Three.js vendored in `vend
 
 ```
 src/core/      engine bits: tweens, seeded RNG, save file, synth sound effects
-src/content/   data only: flavours, tuning numbers (config.js), slot machine odds
-src/game/      pure rules: board, merge "osmosis", spawner, SWIZZY letters, run/economy, slot logic
+src/content/   data only: flavours, tuning numbers (config.js), slot machine and casino payouts
+src/game/      pure rules: board, merge "osmosis", spawner, SWIZZY letters, run/economy, slot and casino rules
 src/view/      renderers. View.js is the contract; three/ is the 3D look
-src/ui/        DOM overlays: neon sign HUD, menu, panels (game over, Cake Book, Records, Shop), slot machine
+src/ui/        DOM overlays: neon sign HUD, menu, panels (game over, Cake Book, Records, Shop), the secret casino
 src/input/     pointer/drag handling
 ```
 

@@ -56,6 +56,8 @@ export const STAMPS = [
   { id: 'fever3', name: 'Triple Fever', hint: 'Spell SWIZZY 3 times in one run' },
   { id: 'combo5', name: 'Chain Baker', hint: 'Hit a x5 combo' },
   { id: 'slot', name: 'Trapdoor Jackpot', hint: '???' },
+  { id: 'clubwheel', name: 'Cake Wheel', hint: '???' },
+  { id: 'derby', name: 'Swan Derby', hint: '???' },
   { id: 'rare', name: 'Rare Visitor', hint: 'Bake a rare cake' },
   { id: 'rescue', name: 'Saved by a Paw', hint: 'Get rescued by a cat' },
   { id: 'love', name: 'A Little Note', hint: 'Spell SWIZZY 10 times' },

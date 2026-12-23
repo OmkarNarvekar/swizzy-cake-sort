@@ -166,10 +166,18 @@ Every 10th SWIZZY over her lifetime (`save.stats.swizzys % CONFIG.loveEvery`), a
 ### Records, Cake Book, slot machine
 - **Records** shows real daily bests from `save.history`: date, best score, runs, cakes, combo and SWIZZYs, with the top day crowned.
 - **Cake Book** shows 3D renders from `view.cakeThumb(f)`, cached as data URLs. Unbaked cakes appear as ghosts. Stamps cover the special moments.
-- **Secret slot machine:** tap the trapdoor in the Settings kitchen floor 3 times (it knocks, then swings open like a cupboard).
-  - 5 spins every 5 minutes.
-  - Payouts are deliberately very generous (Omi's call): the mega jackpot is 50,000 coins plus 200 of every booster.
-  - Logic is in `game/slotlogic.js`, odds in `content/slot.js`.
+- **The Trapdoor Club (secret casino):** see below.
+
+### The Trapdoor Club
+Tap the trapdoor in the Settings kitchen floor 3 times (it knocks, then swings open like a cupboard). Everything uses the game's own coins, and nothing has a timer.
+- **Games:** Slots (free, unlimited), Baccarat, Blackjack, Kitty Craps, Roulette and Video Poker. Tapping the velvet curtain in the lobby 3 times opens the hidden **Swan Derby**, which then stays open (`save.casino.derby`).
+- **SWIZZY letters:** every winning round, slots included, lights one letter (`save.casino.letters`). Six open the **Cake Wheel**, a free prize spin.
+- **Payouts** are in `content/casino.js`, slot odds in `content/slot.js`. Slot payouts are deliberately very generous (Omi's call). Table odds are the real casino ones, with friendlier rules: no commission on Oreo in baccarat, a five-card win in blackjack, and roughly break-even derby odds.
+- **Rules** are pure modules in `game/casino/*`, tested in `tests/casino.test.mjs`. **Screens** are in `ui/casino/*`: `index.js` is the lobby and glue, `kit.js` has the table shell, chips, bet spots, cards and wheels.
+- **Money flow:** placing a chip calls `stake` (purse to `save.casino.open`). When a round resolves, `settle` pays out and saves *before* the animation, so closing the app never loses a win. Bets still open when the app closes are refunded on the next start (`refundOpen`).
+- Leaving a table picks up unplayed chips. Craps bets with a point on, and unfinished blackjack or poker hands, wait there.
+- Under 10 coins with nothing on a table, Pixie slips her 500, so she can never get stuck.
+- **To add a game:** write rules in `game/casino/`, a `create<Game>(ctx)` screen in `ui/casino/`, an entry in `GAMES` in `ui/casino/index.js`, and list the files in `sw.js`.
 
 ### Shop and dressing room
 - The **Shop** has two tabs:
@@ -214,7 +222,7 @@ Every gameplay number is in **`src/content/config.js`**: board size, spawn odds,
 Content is data:
 - add a cake: one line in `content/flavours.js`
 - add an outfit: one entry in `content/cosmetics.js` plus a builder in `wardrobe.js`
-- change slot odds: `content/slot.js`
+- change slot odds: `content/slot.js`; other casino payouts and Cake Wheel prizes: `content/casino.js`
 - add a cat trick: one object in `catActs.js`
 
 ## 7. Known gaps and ideas
