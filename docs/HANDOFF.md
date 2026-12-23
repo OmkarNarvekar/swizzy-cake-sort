@@ -63,6 +63,7 @@ The people it's built around:
 ### Merging, the "osmosis" (`game/rules.js`)
 `resolve(board, startCells, size)` is a BFS from the cells that just changed. For each flavour on a plate, it gathers the neighbouring plates that hold that flavour, ranks them by count, then purity, then position, and flows slices toward the best target that has room.
 - **Anti ping-pong rule:** slices only move toward a pile at least as big as the one they leave. Without this, two equal piles traded slices forever (this was a real bug, and `tests/rules.test.mjs` covers it).
+- **Following the chain:** a transfer beat only ever goes between touching plates. When the target isn't next to a source, `tell()` routes the slices through the plate in the middle: outer plates pass theirs to it, then it sends the lot on. If it has no room, the beat carries `over: [c, r]` and the view bounces the slices off its top. This only changes how the move is told, never where slices end up.
 - A plate that reaches 6 of one flavour emits `complete`, and the plate leaves the board. Emptied plates emit `clear`.
 - Boxed gift plates are hidden from the resolver until they unwrap.
 - A safety cap of `MAX_STEPS = 200` stops runaway chains.
@@ -90,6 +91,14 @@ Every call returns beats, or `null` if the move is illegal.
   1. a free **rescue** (once per run, a cat swipes 2 plates away),
   2. then a paid **revive** (150 coins, clears 3 plates),
   3. then the game-over panel.
+
+### Pop: heat, finales and near-misses
+None of this changes points or rules; it only tells the view and HUD how big to go. Numbers are in `CONFIG.juice`.
+- **Heat** (`b.heat` on `complete`): counts cakes baked close together, across moves. Each step plays a higher note with a bigger burst and camera push. Two moves without a cake reset it (`coolAfter`). It exists because combos within one move are rare (about 2% of a simple bot's moves).
+- **Finale** (`b.finale`): the last cake of a real combo (2+ in one move) gets slow motion (`slowMo` in `core/tween.js`), a shockwave and a chord. Lone cakes stay calm on purpose.
+- **SWIZZY:** letters stamp into the sign. At five of six (`view.lastLetter`), the missing letter pulses and the cats lean in and watch it. `letter.last` marks the finishing one. Fever fades the scene into its own colours (`FEVER`, `feverLook` in ThreeView) and plays a synthesized loop (`sfx.music`).
+- **So close:** `state.near` lists plates one slice from done; one wiggles every few seconds, or sooner while she holds a plate that would finish it. `state.best` drives the bar under the score, and a `newBest` beat fires once when she passes it.
+- **Reduce motion** turns off the wiggles, camera push, slow motion and colour drift.
 
 ### Twists and blockers (all in `run.js`, tuned in `CONFIG.twists`)
 Each twist starts only after a number of cakes, so early play is plain sorting. The first time a twist appears ever, the HUD explains it (`seen` in the save). Tapping any blocker shows its tip (`hud.tip`).

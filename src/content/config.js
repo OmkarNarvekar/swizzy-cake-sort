@@ -58,6 +58,19 @@ export const CONFIG = {
     twirl: 0.6,                 // seconds for a finished cake's victory twirl
   },
 
+  // Pop. Single cakes stay calm; the big effects are saved for real combos and SWIZZY.
+  juice: {
+    coolAfter: 2,               // moves in a row without a cake before the notes start again from the bottom
+    burst: [20, 9, 64],         // particles for a cake: base, extra per step of heat, most
+    punch: [0.018, 0.07],       // camera push per step of heat (none for a lone cake), and the most
+    slow: [0.35, 0.7],          // last cake of a combo: speed, real seconds
+    slowSpelled: [0.4, 0.8],    // SWIZZY completed
+    feverFade: 0.7,             // seconds for the scene to change into fever and back
+    nudgeEvery: 3.2,            // seconds between "one slice to go" wiggles
+    nudgeHeld: 0.9,             // same, while holding a plate that would finish one
+    nearBest: 0.75,             // from this share of the best score, the bar says how much is left
+  },
+
   // On-screen text, in seconds. Bubbles stay longer the more there is to read.
   text: { bubbleMin: 3.6, bubbleMax: 6, perChar: 0.075, maxBubbles: 3, float: 1.5 },   // float: multiplies how long floating text lasts
 

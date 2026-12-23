@@ -1,6 +1,6 @@
 // Boot + glue: wires the pure game, the renderer and the DOM UI together.
 import { createView } from './view/View.js';
-import { updateTweens } from './core/tween.js';
+import { updateTweens, gameDt } from './core/tween.js';
 import { loadSave, saveSave } from './core/storage.js';
 import { sfx } from './core/audio.js';
 import { dailySeed } from './core/rng.js';
@@ -155,7 +155,7 @@ function birthdayGift() {
 async function startRun(mode) {
   view.reset();
   run = createRun({ save, mode, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
-  hud.reset(save);
+  hud.reset(save, run.bestSoFar());
   overShown = false;
   show('game');
   await play(run.start());
@@ -283,9 +283,10 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  updateTweens(dt);
+  const gdt = gameDt(dt);   // slower during slow motion
+  updateTweens(gdt);
   hud.tick(dt);
-  if (!FLAT.includes(screen)) { view.update(dt); view.render(); }
+  if (!FLAT.includes(screen)) { view.update(gdt, dt); view.render(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

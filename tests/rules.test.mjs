@@ -99,3 +99,62 @@ test('boosters: swan lift removes one flavour board-wide, avalanche clears the b
     assert.equal(run.board.emptyCount(), 20);
   }
 });
+
+// ---- slices follow the chain ----
+const touching = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+const legs = (beats) => beats.filter((x) => x.type === 'transfer');
+
+test('slices pass through the middle plate instead of flying over it', () => {
+  const b = createBoard(4, 5);
+  b.set(0, 0, P('a', 'x'));
+  b.set(1, 0, P('a', 'y'));
+  b.set(2, 0, P('a', 'a', 'a'));
+  const { beats } = resolve(b, [[1, 0]], 6);
+  assert.deepEqual(legs(beats).map((t) => [t.from, t.to, t.sliceIds.length]), [[[0, 0], [1, 0], 1], [[1, 0], [2, 0], 2]]);
+  assert.equal(b.get(2, 0).slices.length, 5);
+});
+
+test('a full middle plate is bounced over', () => {
+  const b = createBoard(4, 5);
+  b.set(0, 0, P('a', 'a', 'x'));
+  b.set(1, 0, P('a', 'y', 'y', 'y', 'y', 'y'));
+  b.set(2, 0, P('a', 'a', 'a'));
+  const { beats } = resolve(b, [[1, 0]], 6);
+  const over = legs(beats).filter((t) => t.over);
+  assert.equal(over.length, 1);
+  for (const t of over) assert.ok(touching(t.from, t.over) && touching(t.over, t.to));
+});
+
+test('replaying the transfers always gives the real board, one touching plate at a time', () => {
+  const F = ['a', 'b', 'c', 'd'], size = 6;
+  let rnd = 7; const R = (n) => (rnd = (rnd * 16807) % 2147483647) % n;
+  let stops = 0;
+  for (let game = 0; game < 300; game++) {
+    const b = createBoard(4, 5);
+    for (let i = 0; i < 25; i++) {
+      const c = R(4), r = R(5);
+      if (b.get(c, r)) continue;
+      b.set(c, r, P(...Array.from({ length: 1 + R(5) }, () => F[R(4)])));
+      const show = new Map(), flav = new Map();
+      b.forEach((p, x, y) => { if (p) { show.set(x + ',' + y, p.slices.map((s) => s.id)); p.slices.forEach((s) => flav.set(s.id, s.f)); } });
+      for (const t of resolve(b, [[c, r]], size).beats) {
+        const at = String(t.at);
+        if (t.type === 'transfer') {
+          const from = String(t.from), to = String(t.to);
+          assert.ok(t.over ? touching(t.from, t.over) && touching(t.over, t.to) : touching(t.from, t.to), 'jumped over a plate');
+          t.sliceIds.forEach((id) => assert.ok(show.get(from).includes(id)));
+          show.set(from, show.get(from).filter((id) => !t.sliceIds.includes(id)));
+          show.set(to, [...show.get(to), ...t.sliceIds]);
+          assert.ok(show.get(to).length <= size, 'overfull plate');
+          assert.deepEqual([...show.get(from)].sort(), [...t.fromOrder].sort());
+          assert.deepEqual([...show.get(to)].sort(), [...t.toOrder].sort());
+          show.set(from, t.fromOrder); show.set(to, t.toOrder); stops++;
+        } else if (t.type === 'clear') { assert.equal(show.get(at).length, 0); show.delete(at); }
+        else if (t.type === 'complete') { assert.equal(show.get(at).length, size); assert.equal(new Set(show.get(at).map((id) => flav.get(id))).size, 1); show.delete(at); }
+      }
+      const real = new Map(); b.forEach((p, x, y) => { if (p) real.set(x + ',' + y, p.slices.map((s) => s.id)); });
+      assert.deepEqual(Object.fromEntries([...show].sort()), Object.fromEntries([...real].sort()));
+    }
+  }
+  assert.ok(stops > 500);
+});

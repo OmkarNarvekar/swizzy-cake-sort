@@ -6,6 +6,7 @@ export const CELL = 1.24;           // board cell spacing (world units)
 export const SLICE_R = 0.52;
 export const SPONGE_H = 0.27;
 export const FROST_H = 0.085;
+export const CAKE_TOP = SPONGE_H + FROST_H;   // top of the frosting, above the plate
 export const PLATE_TOP = 0.055;
 export const GAP = 0.035;          // gap between wedges until a cake completes
 const ARC = Math.PI / 3;
