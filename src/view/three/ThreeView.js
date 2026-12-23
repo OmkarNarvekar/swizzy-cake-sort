@@ -1156,16 +1156,16 @@ export class ThreeView {
 
   /**
    * Turn the giving plate so the leaving slices face the other plate, and the catching plate so
-   * the gap they will fill faces back. Resolves once both have stopped, lined up.
+   * the gap they will fill faces back. With `over`, both face the plate in between. Resolves once both have stopped, lined up.
    */
-  async lineUp(src, dst, ids, toOrder, speed) {
-    const dx = dst.position.x - src.position.x, dz = dst.position.z - src.position.z;
-    const heading = Math.atan2(-dz, dx);
+  async lineUp(src, dst, ids, toOrder, speed, over = null) {
+    const heading = (p, q) => Math.atan2(p.z - q.z, q.x - p.x);
+    const out = heading(src.position, (over || dst).position), back = heading(dst.position, (over || src).position);
     const middle = (angles) => Math.atan2(angles.reduce((n, a) => n + Math.sin(a), 0), angles.reduce((n, a) => n + Math.cos(a), 0)) + M.slotAngle(0.5);
     const leaving = ids.map((id) => { const sl = src.userData.slices.get(id); return sl.userData.slot ?? sl.rotation.y; });
     const gap = ids.map((id) => M.slotAngle(toOrder.indexOf(id)));
     const a = this.spinner(src), b = this.spinner(dst);
-    const da = a.distanceTo(heading - middle(leaving)), db = b.distanceTo(heading + Math.PI - middle(gap));
+    const da = a.distanceTo(out - middle(leaving)), db = b.distanceTo(back - middle(gap));
     const [quick, full] = CONFIG.spin.aim;
     const dur = lerp(quick, full, Math.min(1, Math.max(Math.abs(da), Math.abs(db)) / (Math.PI * 2))) * speed;
     a.aim(da, dur); b.aim(db, dur);
@@ -1175,6 +1175,7 @@ export class ThreeView {
   /**
    * Spin, jump, spin: the plates line up slice and gap, the slices hop straight across into it,
    * then the plates whirl opposite ways like a pair of gears.
+   * `b.over` is a full plate in between: the slices bounce off the top of it on the way.
    */
   async on_transfer(b) {
     const src = this.plateAt(b.from), dst = this.plateAt(b.to);
@@ -1183,11 +1184,13 @@ export class ThreeView {
     this.chain = (this.chain || 0) + 1;
     const speed = Math.max(0.6, 1 - (this.chain - 1) * 0.06);
     const way = (b.to[0] - b.from[0] || b.to[1] - b.from[1]) > 0 ? -1 : 1;   // roll in the direction of travel
+    const over = b.over ? this.plateAt(b.over) : null;
     const srcHold = src.userData.holder, dstHold = dst.userData.holder;
     const ids = b.sliceIds.filter((id) => src.userData.slices.has(id));
     if (!ids.length) return;
     this.layout(dst, b.toOrder, 0.2, new Set(ids));   // opens the gap
-    if (!calm) await this.lineUp(src, dst, ids, b.toOrder, speed);
+    if (!calm) await this.lineUp(src, dst, ids, b.toOrder, speed, over);
+    const bounce = over && dst.worldToLocal(over.position.clone()).sub(dstHold.position).setY(M.CAKE_TOP);
 
     const hops = ids.map((id, k) => {
       const sl = src.userData.slices.get(id);
@@ -1204,11 +1207,15 @@ export class ThreeView {
       let turn = dstHold.rotation.y + slot - yaw0;
       turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
       if (!calm && Math.abs(turn) > Math.PI / 2 && Math.sign(turn) !== way) turn += way * Math.PI * 2;
-      const wait0 = k * T.stagger * speed, air = (calm ? 0.28 : T.hop) * speed, total = wait0 + air;
+      const wait0 = k * T.stagger * speed, air = (calm ? 0.28 : T.hop) * speed * (over ? 1.8 : 1), total = wait0 + air;
       const pose = (u) => {
-        const t = ease.inOutSine(u), up = Math.sin(Math.PI * t);
+        const t = ease.inOutSine(u), up = Math.abs(Math.sin(Math.PI * t * (over ? 2 : 1)));
         const plateYaw = dstHold.rotation.y, yaw = plateYaw + slot - turn * (1 - t);
-        sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot).lerp(from, 1 - t).sub(MID.clone().applyAxisAngle(UP, yaw));
+        const to = sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot);
+        if (!over) to.lerp(from, 1 - t);
+        else if (t < 0.5) to.lerpVectors(from, bounce, t * 2);
+        else to.lerp(bounce, 2 - t * 2);
+        to.sub(MID.clone().applyAxisAngle(UP, yaw));
         sl.position.y += up * T.height;
         sl.position.applyAxisAngle(UP, -plateYaw);
         sl.rotation.set(0, yaw - plateYaw, 0);
@@ -1216,12 +1223,13 @@ export class ThreeView {
         sl.scale.set(1 - st * 0.4, 1 + st, 1 - st * 0.4);
       };
       pose(0);
-      let hopped = false;
+      let hopped = false, bounced = !over;
       return tween({
         dur: total, ease: ease.linear,
         onUpdate: (raw) => {
           const u = Math.max(0, (raw * total - wait0) / air);
           if (!hopped && u > 0) { hopped = true; sfx.play('hop', { i: k + (this.chain % 4) }); }
+          if (!bounced && u > 0.5) { bounced = true; sfx.play('land'); this.wobble(over); if (!calm && k === 0) this.spinner(over).turn(-way); }
           pose(Math.min(u, 1));
         },
       }).then(() => { sl.rotation.y = slot; this.wobble(dst); });

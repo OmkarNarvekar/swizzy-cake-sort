@@ -63,6 +63,7 @@ The people it's built around:
 ### Merging, the "osmosis" (`game/rules.js`)
 `resolve(board, startCells, size)` is a BFS from the cells that just changed. For each flavour on a plate, it gathers the neighbouring plates that hold that flavour, ranks them by count, then purity, then position, and flows slices toward the best target that has room.
 - **Anti ping-pong rule:** slices only move toward a pile at least as big as the one they leave. Without this, two equal piles traded slices forever (this was a real bug, and `tests/rules.test.mjs` covers it).
+- **Following the chain:** a transfer beat only ever goes between touching plates. When the target isn't next to a source, `tell()` routes the slices through the plate in the middle: outer plates pass theirs to it, then it sends the lot on. If it has no room, the beat carries `over: [c, r]` and the view bounces the slices off its top. This only changes how the move is told, never where slices end up.
 - A plate that reaches 6 of one flavour emits `complete`, and the plate leaves the board. Emptied plates emit `clear`.
 - Boxed gift plates are hidden from the resolver until they unwrap.
 - A safety cap of `MAX_STEPS = 200` stops runaway chains.
