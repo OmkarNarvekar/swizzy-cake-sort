@@ -16,11 +16,12 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
   const s = () => getSave().settings;
 
   const toggle = (key, label, sub) => {
-    const sw = h('button', { class: 'switch', role: 'switch', onclick: () => { s()[key] = !s()[key]; apply(); sfx.play('button'); } }, h('i'));
+    const sw = h('button', { class: 'switch', role: 'switch', 'aria-label': label, onclick: () => { s()[key] = !s()[key]; apply(); sfx.play('button'); } }, h('i'));
     return { key, sw, el: h('div', { class: 'set-row' }, h('div', {}, label, sub ? h('small', {}, sub) : null), sw) };
   };
   const sound = toggle('sfx', 'Sound effects');
   const motion = toggle('reduceMotion', 'Reduce motion', 'Less shake & confetti');
+  const easy = toggle('easy', 'Easy mode', 'Just cakes: no blockers or surprises. Starts with your next run.');
   const vol = h('input', { type: 'range', min: '0', max: '100', class: 'slider' });
   vol.addEventListener('input', () => { s().volume = vol.value / 100; apply(false); });
   vol.addEventListener('change', () => sfx.play('coin'));
@@ -77,6 +78,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     h('div', { class: 'k-card' },
       h('h2', {}, icon('gear', 30), ' Settings'),
       h('button', { class: 'btn dress-btn', onclick: () => { sfx.play('button'); onDress?.(); } }, icon('hanger', 26), ' Dressing room', h('small', {}, 'Oreo & Pixie')),
+      easy.el,
       h('div', { class: 'set-label' }, 'Art style'),
       h('div', { class: 'segs' }, ...styleBtns),
       h('div', { class: 'set-label' }, 'Scene'),
@@ -102,8 +104,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
 
   function apply(save = true) {
     const st = s();
-    sound.sw.classList.toggle('on', st.sfx);
-    motion.sw.classList.toggle('on', st.reduceMotion);
+    for (const t of [easy, sound, motion]) { t.sw.classList.toggle('on', !!st[t.key]); t.sw.setAttribute('aria-checked', String(!!st[t.key])); }
     vol.value = Math.round(st.volume * 100);
     styleBtns.forEach((b, i) => b.classList.toggle('on', STYLES[i].id === st.style));
     const th = THEMES[st.theme] || THEMES.sunset;

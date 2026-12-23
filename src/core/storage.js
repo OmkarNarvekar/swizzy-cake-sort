@@ -8,10 +8,11 @@ export function defaultSave() {
     coins: 200,
     boosters: { hammer: 1, shuffle: 1, swap: 1, swan: 0, avalanche: 0 },
     best: 0,
+    bestEasy: 0,     // easy mode keeps its own best, so it can't overwrite the regular one
     daily: { date: '', best: 0, claimed: '' },
     book: {},        // flavourId -> times baked, plus special stamps
     muted: false,      // legacy; settings.sfx is the source of truth
-    settings: { theme: 'sunset', style: 'cel3d', sfx: true, volume: 0.8, reduceMotion: false },
+    settings: { theme: 'sunset', style: 'cel3d', sfx: true, volume: 0.8, reduceMotion: false, easy: false },
     casino: { letters: 0, open: 0, derby: false }, // letters lit by wins, coins on the tables, secret race found
     stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
     history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }

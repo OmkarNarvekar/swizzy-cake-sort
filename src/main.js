@@ -184,8 +184,8 @@ async function onOver() {
 }
 function previewSummary() {
   const st = run.state;
-  const prevBest = st.mode === 'daily' ? save.daily.best : save.best;
-  return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: false, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, mode: st.mode };
+  const prevBest = st.mode === 'daily' ? save.daily.best : st.easy ? save.bestEasy : save.best;
+  return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: false, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, mode: st.mode, easy: st.easy };
 }
 
 function endRun(finish) {

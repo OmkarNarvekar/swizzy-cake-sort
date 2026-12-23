@@ -46,6 +46,12 @@ export const CONFIG = {
     lock:   { from: 15, count: 2, coins: 25 },                  // two corner cells get locked once you're in the groove; each lettered cake brings a key
   },
 
+  // Easy mode (Settings): cakes and SWIZZY letters only. No twists, sundaes, golden swans or rare visitors.
+  easy: { maxActive: 6 },       // and fewer flavours at once
+
+  // On-screen text, in seconds. Bubbles stay longer the more there is to read.
+  text: { bubbleMin: 3.6, bubbleMax: 6, perChar: 0.075, maxBubbles: 3, float: 1.5 },   // float: multiplies how long floating text lasts
+
   // Easter eggs
   oreoHatChance: 1 / 8,
 };

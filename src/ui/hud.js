@@ -67,7 +67,8 @@ export function createHud(root, { onBooster, onHome, getView }) {
   function fx(text, x, y, cls = '', rise = 70, dur = 0.9) {
     const el = h('div', { class: 'fx ' + cls, style: `left:${x}px;top:${y}px` }, withCoins(text));
     wrap.append(el);
-    tween({ dur, ease: ease.outCubic, onUpdate: (k) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI)})`; el.style.opacity = k > 0.7 ? (1 - k) / 0.3 : 1; } }).then(() => el.remove());
+    // k eases the rise; t is plain time, so the text stays solid until the last quarter.
+    tween({ dur: dur * CONFIG.text.float, ease: ease.outCubic, onUpdate: (k, t) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI)})`; el.style.opacity = t > 0.75 ? (1 - t) / 0.25 : 1; } }).then(() => el.remove());
   }
 
   function setBoosters(save) {
