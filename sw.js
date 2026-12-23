@@ -11,6 +11,8 @@ const FILES = [
   "./src/view/three/wardrobe.js",
   "./src/view/three/flowers.js",
   "./src/view/three/twists.js",
+  "./src/view/three/trapdoor.js",
+  "./src/ui/cellar/index.js",
   "./src/view/three/decor.js",
   "./src/view/three/catActs.js",
   "./src/view/three/comic.js",

@@ -580,3 +580,15 @@ body.comic .dr-mood .mood, body.comic .dr-mood button { border: 2px solid var(--
   .db-lane { height: 42px; } .db-pair .uico { width: 27px !important; height: 27px !important; } .spot.row { min-height: 36px; padding-block: 2px; } .spot.row .on-spot { top: 2px; }
   .pk-table { gap: 0; margin-bottom: 8px; font-size: 13px; } .pk-table div { padding-block: 1px; } .bj-rule { display: none; } }
 body.comic .club-tile, body.comic .felt, body.comic .river, body.comic .curtain, body.comic .spot, body.comic .cas-say { border: 3px solid var(--cink); }
+
+/* ---------- The Crumb Cellar (under the title cake) ---------- */
+.menu > * { transition: opacity .35s; } .menu.sinking > * { opacity: 0; pointer-events: none !important; }
+.cellar { background:
+    radial-gradient(ellipse 60% 26% at 50% 0, #ffe9a8cc, #ff7ab855 55%, transparent),
+    repeating-linear-gradient(0deg, transparent 0 46px, #0000002e 46px 50px),
+    linear-gradient(180deg, #8c2a63, #4b1c52 55%, #2a1438); animation: dropin .45s ease-out; }
+@keyframes dropin { from { opacity: 0; transform: translateY(-24px) scale(1.06); } }
+.cellar-head { text-align: center; } .cellar-head h2 { margin: 0; font: 900 24px var(--font); }
+.cellar-empty { margin: auto; display: grid; justify-items: center; gap: 6px; text-align: center; text-wrap: balance; font: 700 15px/1.35 var(--font); }
+.cellar-empty b { font: 900 22px var(--font); color: var(--yellow); }
+.cellar-cats { display: flex; gap: 18px; } .cellar-cats .cas-cat { width: 84px; height: 84px; }
