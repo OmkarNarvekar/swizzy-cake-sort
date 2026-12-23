@@ -188,6 +188,15 @@ Tap the trapdoor in the Settings kitchen floor 3 times (it knocks, then swings o
 - Under 10 coins with nothing on a table, Pixie slips her 500, so she can never get stuck.
 - **To add a game:** write rules in `game/casino/`, a `create<Game>(ctx)` screen in `ui/casino/`, an entry in `GAMES` in `ui/casino/index.js`, and list the files in `sw.js`.
 
+### The Crumb Cellar (the second secret casino)
+Knock three times on the **cake stand** on the title screen (the stand, not the cake: tapping the cake still blows it up). Each knock lifts it a little, then the whole stand tips back like a lid and the camera drops in (`view/three/trapdoor.js`).
+- **Games**, all one tap or one choice, none timed: Cake Tower, Don't Wake Oreo, Sprinkle Drop, Scratch Cakes, Oreo or Pixie, Mystery Boxes and Lucky Claw.
+- **Jackpot jar** (`save.cellar.jar`): every play in any game adds 40 coins plus 5% of the bet, and has a 1 in 50 chance of bursting it.
+- **Prizes and chances** are all in `content/cellar.js`. Each game gives back about what goes in, and the jar comes on top; `tests/cellar.test.mjs` fails if a change makes a game unfair.
+- **Rules** are in `game/cellar/rules.js`, **screens** in `ui/cellar/*`. It shares the club's purse, chips, SWIZZY letters and Cake Wheel.
+- **Money flow:** `ctx.bet(t)` takes the chip, `ctx.pay(t, bet, x)` books and saves the result at once, and `reveal(text)` shows the coins when the animation lands. Until then the purse display holds them back.
+- **To add a game:** rules and prizes as above, a `create<Game>(ctx)` screen built on `createGame` in `ui/cellar/kit.js`, an entry in `GAMES` in `ui/cellar/index.js`, and the file in `sw.js`.
+
 ### Shop and dressing room
 - The **Shop** has two tabs:
   - **Boosters.**

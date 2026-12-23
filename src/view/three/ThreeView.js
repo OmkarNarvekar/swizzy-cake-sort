@@ -15,6 +15,7 @@ import { createParticles } from './particles.js';
 import * as F from './flowers.js';
 import * as TW from './twists.js';
 import * as D from './decor.js';
+import { createTrapdoor } from './trapdoor.js';
 
 const { cols, rows } = CONFIG.board;
 const S = M.CELL;
@@ -379,6 +380,8 @@ export class ThreeView {
     cherry.position.y = this.cherryY = 0.5 + 1.75 * (M.PLATE_TOP + M.SPONGE_H + M.FROST_H) + 0.12; cherry.castShadow = true;
     g.add(ped, band, cake, cherry);
     this.showCake = cake;
+    this.standParts = [ped, band];
+    this.trapdoor = createTrapdoor(this, g, () => [ped, band, this.showCake, cherry]);
     this.floaters = ['oreo', 'pixie', 'raspberry', 'pistachio', 'bubblegum', 'peach'].map((f, i) => {
       const sl = M.makeSlice({ id: -200 - i, f, tag: null });
       sl.scale.setScalar(0.9);
@@ -407,7 +410,8 @@ export class ThreeView {
     const cands = [...this.cats.filter((c) => c.visible), ...this.scene.children.filter((o) => o.userData.isSwan)];
     if (this.showcase?.visible) cands.push(...this.floaters.filter((f) => !f.userData.popped), this.showcase);
     const hit = this.raycaster.intersectObjects(cands, true).find((h) => h.object.visible);
-    if (!hit) return false;
+    if (!hit || this.trapdoor.opening) return false;
+    if (this.standParts.includes(hit.object)) { if (!this.blowing) this.trapdoor.knock(); return true; }
     let o = hit.object;
     while (o && !cands.includes(o)) o = o.parent;
     if (!o) return false;
@@ -604,6 +608,7 @@ export class ThreeView {
   /** The title cake wobbles, blows apart in a burst of confetti, and a new one drops in. */
   async blowCake() {
     if (this.blowing) return;
+    this.trapdoor.reset();
     this.blowing = true;
     const g = this.showcase, cake = this.showCake, cherry = this.showCherry;
     sfx.play('creak');
@@ -652,6 +657,7 @@ export class ThreeView {
 
   setMode(mode, who) {
     this.mode = mode;
+    this.trapdoor.reset();
     this.outdoor?.forEach((o) => { o.visible = mode !== 'dress'; });
     if (this.decor) this.decor.visible = mode !== 'dress';
     if (mode !== 'dress' && this.flowersWild) { this.flowersWild.visible = !this.potted; this.flowersPots.visible = !!this.potted; }

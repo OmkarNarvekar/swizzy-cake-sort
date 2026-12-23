@@ -58,6 +58,7 @@ export const STAMPS = [
   { id: 'slot', name: 'Trapdoor Jackpot', hint: '???' },
   { id: 'clubwheel', name: 'Cake Wheel', hint: '???' },
   { id: 'derby', name: 'Swan Derby', hint: '???' },
+  { id: 'jar', name: 'Jackpot Jar', hint: '???' },
   { id: 'rare', name: 'Rare Visitor', hint: 'Bake a rare cake' },
   { id: 'rescue', name: 'Saved by a Paw', hint: 'Get rescued by a cat' },
   { id: 'love', name: 'A Little Note', hint: 'Spell SWIZZY 10 times' },

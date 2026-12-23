@@ -10,6 +10,7 @@ import { attachInput } from './input/drag.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
 import { createCasino } from './ui/casino/index.js';
+import { createCellar } from './ui/cellar/index.js';
 import { createSettings } from './ui/settings.js';
 import { defaultSave } from './core/storage.js';
 import { gameOverPanel, cakeBookPanel, recordsPanel, confirmPanel } from './ui/panels.js';
@@ -48,6 +49,7 @@ let busy = false;
 let dragging = null;
 let armed = null;        // booster waiting for a tap: { id, first? }
 let screen = 'menu';
+const FLAT = ['casino', 'settings', 'cellar']; // screens that cover the 3D stage
 let dressPtr = null;
 
 // ---------------- UI ----------------
@@ -71,6 +73,11 @@ const menu = createMenu(ui, {
   onSettings: () => show('settings'),
 });
 const casino = createCasino(ui, { getSave: () => save, persist, onBack: () => show('settings') });
+const cellar = createCellar(ui, { getSave: () => save, persist, onBack: () => show('menu') });
+if (view.trapdoor) {
+  view.trapdoor.onOpening = () => menu.el.classList.add('sinking');
+  view.trapdoor.onDrop = () => { if (screen === 'menu') show('cellar'); };
+}
 const thumbFn = view.outfitThumb ? (who, slot, id, pieces) => view.outfitThumb(who, slot, id, pieces) : null;
 const dress = createDressRoom(ui, {
   getSave: () => save, persist, thumb: thumbFn,
@@ -93,11 +100,13 @@ const settings = createSettings(ui, {
 function show(name) {
   screen = name;
   menu.show(name === 'menu');
+  menu.el.classList.remove('sinking');
   casino.show(name === 'casino');
+  cellar.show(name === 'cellar');
   settings.show(name === 'settings');
   dress.show(name === 'dress');
   hud.show(name === 'game');
-  stage.style.visibility = name === 'casino' || name === 'settings' ? 'hidden' : 'visible';
+  stage.style.visibility = FLAT.includes(name) ? 'hidden' : 'visible';
   if (name === 'menu') { birthdayGift(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
   if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
@@ -277,7 +286,7 @@ function frame(now) {
   const gdt = gameDt(dt);   // slower during slow motion
   updateTweens(gdt);
   hud.tick(dt);
-  if (screen !== 'casino' && screen !== 'settings') { view.update(gdt, dt); view.render(); }
+  if (!FLAT.includes(screen)) { view.update(gdt, dt); view.render(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
