@@ -49,13 +49,12 @@ export const CONFIG = {
   // Easy mode (Settings): cakes and SWIZZY letters only. No twists, sundaes, golden swans or rare visitors.
   easy: { maxActive: 6 },       // and fewer flavours at once
 
-  // Cake transfers: plates whirl like a turntable while slices pirouette across.
-  // stiffness = how fast the plate turns, damping = how soon it stops wiggling (lower = bouncier).
+  // Cake transfers: both plates turn until the slice and its gap face each other, the slice jumps across, then both plates whirl.
   spin: {
-    stiffness: 48, damping: 8.5,
-    nudge: 1.6,                 // extra push from each slice that lands
-    hop: 0.42, stagger: 0.08,   // seconds in the air per slice, and between slices
-    height: 1.0, stretch: 0.2,  // how high slices jump and how much they stretch
+    aim: [0.26, 0.44],          // seconds to line up: shortest turn, full turn
+    hop: 0.36, stagger: 0.05,   // seconds in the air per slice, and between slices
+    height: 0.75, stretch: 0.2, // how high slices jump and how much they stretch
+    stiffness: 48, damping: 8.5, // the whirl after landing: how fast it turns, how soon it stops wiggling (lower = bouncier)
     twirl: 0.6,                 // seconds for a finished cake's victory twirl
   },
 
