@@ -26,7 +26,7 @@ export function createMenu(root, { onPlay, onBook, onRecords, onShop, onSettings
 
   function refresh() {
     const s = getSave();
-    best.textContent = s.best.toLocaleString();
+    best.textContent = s.settings.easy ? s.bestEasy.toLocaleString() + ' · Easy' : s.best.toLocaleString();
     coins.textContent = s.coins;
     diaryBtn.classList.toggle('badge-dot', claimable(s));
     const season = seasonOf();

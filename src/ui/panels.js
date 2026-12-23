@@ -19,7 +19,7 @@ export function modal(root, panel, onClose) {
 export function gameOverPanel(root, sum, { canRevive, onRevive, onAgain, onMenu }) {
   const gap = sum.prevBest - sum.score;
   const note = sum.newBest ? h('span', { class: 'newbest' }, '★ NEW BEST! +' + CONFIG.coins.newBest + ' ', coinIco())
-    : gap > 0 && gap < sum.prevBest * 0.25 ? `Only ${gap.toLocaleString()} off your best!` : `Best: ${sum.best.toLocaleString()}`;
+    : gap > 0 && gap < sum.prevBest * 0.25 ? `Only ${gap.toLocaleString()} off your ${sum.easy ? 'easy ' : ''}best!` : `${sum.easy ? 'Easy best' : 'Best'}: ${sum.best.toLocaleString()}`;
   let close;
   const panel = h('div', { class: 'panel' },
     h('h2', {}, sum.mode === 'daily' ? "Today's cake is done!" : 'Board full!'),
@@ -123,7 +123,7 @@ export function recordsPanel(root, save) {
   const rows = days.length
     ? days.slice(0, 60).map(([d, v]) => h('div', { class: 'day' + (topDay?.d === d ? ' top' : '') },
         h('div', { class: 'dd' }, (topDay?.d === d ? '👑 ' : '') + fmtDay(d)),
-        h('div', { class: 'ds' }, h('b', {}, v.best.toLocaleString()), v.daily ? h('span', {}, ' · ', icon('cake', 16), ` ${v.daily.toLocaleString()}`) : null),
+        h('div', { class: 'ds' }, h('b', {}, v.best || !v.bestEasy ? v.best.toLocaleString() : null), v.bestEasy ? h('span', {}, `${v.best ? ' · ' : ''}Easy ${v.bestEasy.toLocaleString()}`) : null, v.daily ? h('span', {}, ' · ', icon('cake', 16), ` ${v.daily.toLocaleString()}`) : null),
         h('div', { class: 'dm' }, `${v.runs} runs · ${v.cakes} cakes · x${v.combo} combo · ${v.swizzys} SWIZZY`)))
     : [h('div', { class: 'note' }, 'No runs yet. Go bake something!')];
 

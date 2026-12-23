@@ -32,6 +32,8 @@ export function weekKey(d = new Date()) {
 }
 
 const seedOf = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+// Goals that need a puzzle twist, which easy mode never spawns.
+const TWISTY = new Set(['nap', 'gift', 'rush']);
 const fresh = (g) => ({ ...g, prog: 0, done: false, claimed: false });
 
 /** Make sure today's / this week's goals exist (rolls them over when the date changes). */
@@ -48,7 +50,26 @@ export function diary(save) {
     const rng = createRng(seedOf('week:' + wk));
     d.week = wk; d.weekly = fresh(WEEKLY_POOL[rng.int(WEEKLY_POOL.length)]);
   }
+  fitMode(d, !!save.settings?.easy);
   return d;
+}
+
+/** Easy mode trades unfinished twist goals for plain ones, and trades them back (progress kept) when it's off. */
+function fitMode(d, easy) {
+  const trade = (g, pool, key, taken) => {
+    if (g.done) return g;
+    if (!easy && g.was) { const { was, ...alt } = g; return { ...was, alt }; }
+    if (!easy || !TWISTY.has(g.stat)) return g;
+    const { alt, ...was } = g;
+    if (alt) return { ...alt, was };
+    const ok = pool.filter((p) => !TWISTY.has(p.stat) && !taken.includes(p.stat));
+    return { ...fresh(createRng(seedOf(key)).pick(ok)), was };
+  };
+  d.daily.forEach((g, i) => {
+    const taken = d.daily.flatMap((x) => [x.stat, x.alt?.stat]);
+    d.daily[i] = trade(g, DAILY_POOL, `easy:${d.day}:${i}`, taken);
+  });
+  d.weekly = trade(d.weekly, WEEKLY_POOL, 'easy:' + d.week, []);
 }
 
 const goals = (d) => [...d.daily, d.weekly];
