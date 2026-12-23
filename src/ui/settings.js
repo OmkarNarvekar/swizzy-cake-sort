@@ -20,7 +20,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
     return { key, sw, el: h('div', { class: 'set-row' }, h('div', {}, label, sub ? h('small', {}, sub) : null), sw) };
   };
   const sound = toggle('sfx', 'Sound effects');
-  const motion = toggle('reduceMotion', 'Reduce motion', 'Less shake & confetti');
+  const motion = toggle('reduceMotion', 'Reduce motion', 'Less shake, spin & confetti');
   const easy = toggle('easy', 'Easy mode', 'Just cakes: no blockers or surprises. Starts with your next run.');
   const vol = h('input', { type: 'range', min: '0', max: '100', class: 'slider' });
   vol.addEventListener('input', () => { s().volume = vol.value / 100; apply(false); });

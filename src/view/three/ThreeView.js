@@ -1,6 +1,7 @@
 // v1 renderer: soft 3D bakery with Three.js. Implements the View contract (see ../View.js).
 import * as THREE from 'three';
 import { tween, to, ease, wait } from '../../core/tween.js';
+import { createSpin } from '../../core/spring.js';
 import { sfx } from '../../core/audio.js';
 import { CONFIG } from '../../content/config.js';
 import { FLAVOUR } from '../../content/flavours.js';
@@ -103,6 +104,8 @@ function pickAct(list, u, key) {
   recent.push(a.id); if (recent.length > Math.min(8, list.length - 1)) recent.shift();
   return a;
 }
+const UP = new THREE.Vector3(0, 1, 0);
+const MID = M.BISECT.clone().multiplyScalar(M.SLICE_R * 0.6);   // middle of a slice, from its tip
 const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
 
 export class ThreeView {
@@ -150,6 +153,7 @@ export class ThreeView {
     this.cellMap = new Map();  // "c,r" -> plateId
     this.tiles = new Map();    // "c,r" -> twist tile Group (kitten, frost, lock)
     this.tray = [null, null, null];
+    this.spinning = new Set(); // plates whose turntable is still moving
     this.drag = null;
     this.feverOn = false; this.confettiT = 0;
     this.danger = 0;
@@ -915,6 +919,7 @@ export class ThreeView {
     this.plates.clear(); this.cellMap.clear(); this.tray = [null, null, null];
     for (const o of this.tiles.values()) this.scene.remove(o);
     this.tiles.clear();
+    this.spinning.clear(); this.chain = 0;
     this.drag = null; this.fever(false); this.setDanger(0);
     this.cats.forEach((c) => { c.userData.mood = 'idle'; });
     if (this.oreo.userData.hat) { this.oreo.userData.head.remove(this.oreo.userData.hat); this.oreo.userData.hat = null; }
@@ -951,6 +956,7 @@ export class ThreeView {
     const obj = this.tray[b.trayIndex];
     this.tray[b.trayIndex] = null;
     this.drag = null;
+    this.chain = 0;
     this.plates.set(b.plateId, obj);
     this.cellMap.set(key(b.at), b.plateId);
     const from = obj.position.clone(), dest = cellPos(...b.at);
@@ -1139,39 +1145,75 @@ export class ThreeView {
     });
   }
 
+  /** The plate's turntable (made on first use). update() turns it until it comes to rest. */
+  spinner(obj) {
+    this.spinning.add(obj);
+    return (obj.userData.spin ||= createSpin(CONFIG.spin));
+  }
+
+  /**
+   * Matching slices pirouette over to their new plate. The two plates turn like a pair of gears:
+   * the giver one way, the catcher the other, with a push from every slice that lands.
+   */
   async on_transfer(b) {
     const src = this.plateAt(b.from), dst = this.plateAt(b.to);
     if (!src || !dst) return;
+    const T = CONFIG.spin, calm = this.reduceMotion;
     this.chain = (this.chain || 0) + 1;
-    const speed = Math.max(0.55, 1 - this.chain * 0.06);
-    const moving = new Set(b.sliceIds);
-    this.layout(dst, b.toOrder, 0.2, moving);
-    const hops = b.sliceIds.map((id, k) => {
+    const speed = Math.max(0.6, 1 - (this.chain - 1) * 0.06);
+    const way = (b.to[0] - b.from[0] || b.to[1] - b.from[1]) > 0 ? -1 : 1;   // roll in the direction of travel
+    const srcHold = src.userData.holder, dstHold = dst.userData.holder;
+    const colour = FLAVOUR[b.f]?.frosting ?? 0xffffff;
+    const ids = b.sliceIds.filter((id) => src.userData.slices.has(id));
+    this.layout(dst, b.toOrder, 0.2, new Set(ids));
+
+    const hops = ids.map((id, k) => {
       const sl = src.userData.slices.get(id);
-      if (!sl) return null;
+      // Where the slice is now, measured from the catching plate but ignoring its spin.
+      const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(dstHold.position);
+      const slot = M.slotAngle(b.toOrder.indexOf(id));
+      const start = nearAngle(srcHold.rotation.y + sl.rotation.y - dstHold.rotation.y, slot) + dstHold.rotation.y;
       src.userData.slices.delete(id);
       dst.userData.slices.set(id, sl);
-      dst.userData.holder.attach(sl);
-      sl.scale.set(1, 1, 1);
-      const from = sl.position.clone();
-      const rotFrom = sl.rotation.y;
-      const tgtRot = M.slotAngle(b.toOrder.indexOf(id));
-      const rf = nearAngle(rotFrom, tgtRot);
-      const fx = sl.rotation.x, fz = sl.rotation.z;
-      const delay = k * 0.06 * speed;
-      setTimeout(() => sfx.play('hop', { i: k + (this.chain % 4) }), delay * 1000);
+      dstHold.add(sl);
+      const wait0 = k * T.stagger * speed, air = (calm ? 0.28 : T.hop) * speed, total = wait0 + air;
+      const pose = (u) => {
+        const t = ease.inOutSine(u), up = Math.sin(Math.PI * t);
+        const plateYaw = dstHold.rotation.y;
+        const base = lerp(start - plateYaw, slot, t);
+        const twirl = calm ? 0 : way * Math.PI * 2 * t;
+        // cancel the plate's spin so the slice flies straight there
+        sl.position.set(from.x * (1 - t), from.y * (1 - t) + up * T.height, from.z * (1 - t)).applyAxisAngle(UP, -plateYaw);
+        // and twirl around the slice's own middle, not its tip
+        sl.position.add(MID.clone().applyAxisAngle(UP, base)).sub(MID.clone().applyAxisAngle(UP, base + twirl));
+        sl.rotation.set(0, base + twirl, 0);
+        const st = calm ? 0 : up * T.stretch;
+        sl.scale.set(1 - st * 0.4, 1 + st, 1 - st * 0.4);
+      };
+      pose(0);
+      let hopped = false, caught = false;
       return tween({
-        dur: 0.28 * speed, delay, ease: ease.inOutSine,
-        onUpdate: (t) => {
-          sl.position.set(lerp(from.x, 0, t), lerp(from.y, 0, t) + Math.sin(Math.PI * t) * 0.85, lerp(from.z, 0, t));
-          sl.rotation.set(lerp(fx, 0, t), lerp(rf, tgtRot, t), lerp(fz, 0, t));
+        dur: total, ease: ease.linear,
+        onUpdate: (raw) => {
+          const u = Math.max(0, (raw * total - wait0) / air);
+          if (!hopped && u > 0) { hopped = true; sfx.play('hop', { i: k + (this.chain % 4) }); }
+          // the catcher starts turning just before the first slice arrives
+          if (!calm && k === 0 && !caught && u > 0.55) { caught = true; this.spinner(dst).turn(way); sfx.play('twirl', { i: this.chain % 4 }); }
+          pose(Math.min(u, 1));
         },
+      }).then(() => {
+        sl.rotation.y = slot;
+        this.wobble(dst);
+        if (calm) return;
+        const spin = this.spinner(dst);
+        spin.nudge((spin.dir || way) * T.nudge);
+        this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4, colors: [colour, 0xffffff], speed: 2, up: 2, life: 0.6 });
       });
     });
     this.layout(src, b.fromOrder, 0.25);
-    await Promise.all(hops.filter(Boolean));
+    if (!calm && src.userData.slices.size) this.spinner(src).turn(-way);
+    await Promise.all(hops);
     sfx.play('land');
-    this.wobble(dst);
   }
 
   wobble(obj) {
@@ -1224,7 +1266,10 @@ export class ThreeView {
     sfx.play('pop', { combo: b.combo || 1 });
     const y0 = obj.position.y;
     to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, 0.22, ease.outBack);
-    await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; obj.rotation.y = k * 0.6; } });
+    // victory twirl: carries on as the cake leaves, the same way the plate was already turning
+    const turn = this.reduceMotion ? 0.6 : (obj.userData.spin?.dir || 1) * Math.PI * 2;
+    to(obj.rotation, { y: turn }, this.reduceMotion ? 0.22 : CONFIG.spin.twirl, ease.outCubic);
+    await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; } });
     const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
     this.particles.spawn(at, { count: 22, colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2, up: 3.6 });
     if (b.gold) this.particles.spawn(at, { count: 26, kind: 'sparkle', colors: [0xffd700, 0xfff1a8], emissive: true, speed: 3.5, up: 4 });
@@ -1684,6 +1729,11 @@ export class ThreeView {
       const o = this.drag.obj;
       o.position.lerp(this.drag.target, 1 - Math.exp(-dt * 28));
       o.rotation.z = THREE.MathUtils.clamp((this.drag.target.x - o.position.x) * 0.4, -0.25, 0.25);
+    }
+    for (const o of this.spinning) {
+      const spin = o.userData.spin;
+      o.userData.holder.rotation.y = spin.step(dt);
+      if (spin.resting) this.spinning.delete(o);
     }
     this.particles.update(dt);
     this.updateFlora(dt, t);

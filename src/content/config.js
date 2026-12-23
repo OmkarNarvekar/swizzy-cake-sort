@@ -49,6 +49,16 @@ export const CONFIG = {
   // Easy mode (Settings): cakes and SWIZZY letters only. No twists, sundaes, golden swans or rare visitors.
   easy: { maxActive: 6 },       // and fewer flavours at once
 
+  // Cake transfers: plates whirl like a turntable while slices pirouette across.
+  // stiffness = how fast the plate turns, damping = how soon it stops wiggling (lower = bouncier).
+  spin: {
+    stiffness: 48, damping: 8.5,
+    nudge: 1.6,                 // extra push from each slice that lands
+    hop: 0.42, stagger: 0.08,   // seconds in the air per slice, and between slices
+    height: 1.0, stretch: 0.2,  // how high slices jump and how much they stretch
+    twirl: 0.6,                 // seconds for a finished cake's victory twirl
+  },
+
   // On-screen text, in seconds. Bubbles stay longer the more there is to read.
   text: { bubbleMin: 3.6, bubbleMax: 6, perChar: 0.075, maxBubbles: 3, float: 1.5 },   // float: multiplies how long floating text lasts
 
