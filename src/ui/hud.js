@@ -2,7 +2,7 @@
 import { h, createSign, coinIco, toast, withCoins } from './dom.js';
 import { CONFIG } from '../content/config.js';
 import { FLAVOUR, STAMPS } from '../content/flavours.js';
-import { tween, ease } from '../core/tween.js';
+import { tween, ease, wait } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
 
 export const TWIST_INTRO = {
@@ -49,7 +49,9 @@ export function createHud(root, { onBooster, onHome, getView }) {
   const coinsTxt = h('span', {}, '0');
   const coins = h('div', { class: 'coins' }, coinIco(), coinsTxt);
   coins.classList.add('corner', 'right');
-  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, fev));
+  const bestFill = h('i'), bestTxt = h('span');
+  const bestBar = h('div', { class: 'best-bar' }, bestFill, bestTxt);
+  const top = h('div', { class: 'hud-top' }, sign.el, h('div', { class: 'hud-row' }, mult, score, fev), bestBar);
   const home = h('button', { class: 'icon-btn corner left', 'aria-label': 'Menu', onclick: () => { sfx.play('button'); onHome(); } }, icon('home', 28));
   const btns = {};
   const bar = h('div', { class: 'boosters' }, ...BOOSTERS.map((b) => {
@@ -62,13 +64,13 @@ export function createHud(root, { onBooster, onHome, getView }) {
   [home, bar, coins].forEach((e) => { e.style.pointerEvents = 'auto'; });
   let banner = null;
   let shownScore = 0, scoreTarget = 0;
-  let lit = new Array(6).fill(false), feverOn = false;
+  let lit = new Array(6).fill(false), feverOn = false, almost = false, combo = 0;
 
-  function fx(text, x, y, cls = '', rise = 70, dur = 0.9) {
+  function fx(text, x, y, cls = '', rise = 70, dur = 0.9, size = 1) {
     const el = h('div', { class: 'fx ' + cls, style: `left:${x}px;top:${y}px` }, withCoins(text));
     wrap.append(el);
     // k eases the rise; t is plain time, so the text stays solid until the last quarter.
-    tween({ dur: dur * CONFIG.text.float, ease: ease.outCubic, onUpdate: (k, t) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI)})`; el.style.opacity = t > 0.75 ? (1 - t) / 0.25 : 1; } }).then(() => el.remove());
+    tween({ dur: dur * CONFIG.text.float, ease: ease.outCubic, onUpdate: (k, t) => { el.style.transform = `translate(-50%, calc(-50% - ${k * rise}px)) scale(${size * (1 + 0.3 * Math.sin(Math.min(k * 4, 1) * Math.PI))})`; el.style.opacity = t > 0.75 ? (1 - t) / 0.25 : 1; } }).then(() => el.remove());
   }
 
   function setBoosters(save) {
@@ -86,6 +88,24 @@ export function createHud(root, { onBooster, onHome, getView }) {
     sign.set(feverOn ? lit.map(() => true) : lit, popIdx);
   }
 
+  /** One letter to go: that letter beats on the sign until it is found. */
+  function setAlmost(on) {
+    if (on && !almost) { sfx.play('almost'); fx('One letter to go!', window.innerWidth / 2, window.innerHeight * 0.42, 'combo', 30, 1.8); }
+    almost = on;
+    sign.letters.forEach((l, i) => l.classList.toggle('wanted', on && !lit[i]));
+  }
+
+  /** How close this run is to her best. */
+  function setBest(score, best) {
+    bestBar.style.display = best > 0 ? '' : 'none';
+    if (!(best > 0)) return;
+    const k = Math.min(1, score / best), left = best - score;
+    bestFill.style.width = k * 100 + '%';
+    bestBar.classList.toggle('close', k >= CONFIG.juice.nearBest && left >= 0);
+    bestBar.classList.toggle('beaten', left < 0);
+    bestTxt.textContent = left < 0 ? '★ New best!' : k >= CONFIG.juice.nearBest ? `${(left + 1).toLocaleString()} to beat your best` : '';
+  }
+
   async function flyLetter(b) {
     const view = getView();
     const from = view.screenPos(b.at, 0.8);
@@ -93,24 +113,35 @@ export function createHud(root, { onBooster, onHome, getView }) {
     const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
     const el = h('div', { class: 'fly', style: `left:${from.x}px;top:${from.y}px` }, b.letter);
     wrap.append(el);
+    // floats up and grows, then slams into its place on the sign
+    const big = b.last ? 2.8 : 2.2, hover = ty + 24 * big;   // big letters wait just under the sign, clear of the screen edge
     await tween({ dur: 0.6, ease: ease.inOutSine, onUpdate: (k) => {
-      const x = from.x + (tx - from.x) * k, y = from.y + (ty - from.y) * k - Math.sin(Math.PI * k) * 80;
+      const x = from.x + (tx - from.x) * k, y = from.y + (hover - from.y) * k;
       el.style.left = x + 'px'; el.style.top = y + 'px';
-      el.style.transform = `translate(-50%,-50%) scale(${1.4 - 0.5 * k}) rotate(${k * 360}deg)`;
+      el.style.transform = `translate(-50%,-50%) scale(${1.2 + (big - 1.2) * k}) rotate(${k * 360}deg)`;
     } });
+    await tween({ dur: 0.13, ease: ease.inQuad, onUpdate: (k) => { el.style.top = hover + (ty - hover) * k + 'px'; el.style.transform = `translate(-50%,-50%) scale(${big + (0.9 - big) * k})`; } });
     el.remove();
     lit[b.li] = true;
-    sfx.play('letter');
+    sfx.play('stamp', { n: lit.filter(Boolean).length });
+    sign.letters[b.li].classList.remove('wanted');
     renderSign(b.li);
+    sign.el.classList.remove('thump'); void sign.el.offsetWidth; sign.el.classList.add('thump');
+    if (b.last) {   // a beat to take it in, with light running along the finished word
+      almost = false;
+      sign.letters.forEach((l, i) => setTimeout(() => { l.classList.remove('flash'); void l.offsetWidth; l.classList.add('flash'); }, 120 + i * 60));
+      await wait(0.35);
+    }
   }
 
   return {
     el: wrap,
     show(v) { wrap.style.display = v ? '' : 'none'; },
-    reset(save) {
+    reset(save, best) {
       lit = new Array(6).fill(false); feverOn = false; shownScore = scoreTarget = 0; score.textContent = '0';
       mult.style.display = 'none'; fev.style.display = 'none';
       sign.el.classList.remove('warn', 'crit');
+      setAlmost(false); setBest(0, best);
       renderSign(); setBoosters(save); setCoins(save.coins); this.disarm();
     },
     setBoosters, setCoins,
@@ -140,13 +171,15 @@ export function createHud(root, { onBooster, onHome, getView }) {
       const view = getView();
       switch (b.type) {
         case 'complete': {
+          combo = b.combo;
           const p = view.screenPos(b.at, 1.2);
           fx('+' + b.points.toLocaleString(), p.x, p.y, b.gold ? 'big' : '');
+          const size = Math.min(1.5, 0.9 + b.combo * 0.1);
           if (b.combo >= 2) setTimeout(() => {
             if (document.body.classList.contains('comic')) {
               const w = BURSTS[Math.min(b.combo - 2, BURSTS.length - 1)];
-              fx(`${w} x${b.combo}`, p.x, p.y - 50, 'burst b' + (b.combo % 3), 80, 1.1);
-            } else fx(`x${b.combo} COMBO!`, p.x, p.y - 40, 'combo', 90, 1.1);
+              fx(`${w} x${b.combo}`, p.x, p.y - 50, 'burst b' + (b.combo % 3), 80, 1.1, size);
+            } else fx(`x${b.combo} COMBO!`, p.x, p.y - 40, 'combo', 90, 1.1, size);
           }, 120);
           if (b.gold) setTimeout(() => fx('🦢 GOLDEN SWAN! +' + CONFIG.coins.gold, window.innerWidth / 2, window.innerHeight * 0.45, 'big', 60, 1.6), 200);
           sfx.play('coin');
@@ -169,9 +202,10 @@ export function createHud(root, { onBooster, onHome, getView }) {
             sfx.play('spelled');
           }
           break;
+        case 'newBest': fx('★ NEW BEST! ★', window.innerWidth / 2, window.innerHeight * 0.6, 'big', 40, 1.8); break;
         case 'egg': {
           const cp = view.catScreenPos(b.who);
-          fx(b.who === 'oreo' ? 'Mrrrp! 🐾' : 'ZOOMIES! ✨', cp.x, cp.y, 'combo', 50, 1.3);
+          if (combo < 2) fx(b.who === 'oreo' ? 'Mrrrp! 🐾' : 'ZOOMIES! ✨', cp.x, cp.y, 'combo', 50, 1.3);
           if (b.first) this.toast(`Stamp unlocked: ${STAMPS.find((s) => s.id === 'egg:' + b.who).name}!`);
           if (b.hat) setTimeout(() => this.toast('Oreo found a cake hat 🎩'), 1200);
           break;
@@ -210,7 +244,8 @@ export function createHud(root, { onBooster, onHome, getView }) {
           mult.textContent = 'x' + b.mult;
           fev.style.display = b.fever > 0 ? '' : 'none';
           fev.textContent = `FEVER · ${b.fever} moves`;
-          if (!feverOn) { lit = b.lit; renderSign(); }
+          if (!feverOn) { lit = b.lit; renderSign(); setAlmost(lit.filter(Boolean).length === 5); }
+          setBest(b.score, b.best);
           sign.el.classList.toggle('warn', b.fill >= CONFIG.danger.warn && b.fill < CONFIG.danger.crit);
           sign.el.classList.toggle('crit', b.fill >= CONFIG.danger.crit);
           break;
