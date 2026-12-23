@@ -36,7 +36,7 @@ export function createTable(ctx, { id, title, help }) {
   const bar = h('div', { class: 'cas-bar' });
   const el = h('div', { class: 'screen cas t-' + id },
     h('div', { class: 'cas-top' },
-      h('button', { class: 'icon-btn', 'aria-label': 'Back to the club', onclick: () => { sfx.play('button'); ctx.leave(); } }, icon('back', 26)),
+      h('button', { class: 'icon-btn', 'aria-label': ctx.backLabel || 'Back to the club', onclick: () => { sfx.play('button'); ctx.leave(); } }, icon('back', 26)),
       sign.el,
       h('div', { class: 'coins' }, coinIco(), coins)),
     h('div', { class: 'cas-title' }, h('h2', {}, title), h('button', { class: 'cas-help', 'aria-label': 'How to play', onclick: () => { sfx.play('button'); helpPanel(ctx.root, title, help); } }, '?')),
@@ -46,10 +46,10 @@ export function createTable(ctx, { id, title, help }) {
     say(text, cls = '') { info.className = 'cas-say ' + cls; info.replaceChildren(h('span', {}, ...text.split(/([\d.,]+[KMB]? 🪙)/).map((p, i) => (i % 2 ? h('span', { class: 'amt' }, ...withCoins(p)) : p)))); },
     actions(...btns) { bar.replaceChildren(...btns.filter(Boolean)); },
     refresh() {
-      const s = ctx.save();
-      coins.textContent = fmt(s.coins);
+      const s = ctx.save(), have = ctx.purse ? ctx.purse() : s.coins;
+      coins.textContent = fmt(have);
       sign.set(WORD.split('').map((_, i) => i < s.casino.letters));
-      for (const b of chips.children) { b.classList.toggle('on', +b.dataset.n === ctx.chip); b.disabled = +b.dataset.n > s.coins; }
+      for (const b of chips.children) { b.classList.toggle('on', +b.dataset.n === ctx.chip); b.disabled = +b.dataset.n > have; }
     },
   };
   ctx.tables.push(t);

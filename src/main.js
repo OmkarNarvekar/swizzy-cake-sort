@@ -73,7 +73,7 @@ const menu = createMenu(ui, {
   onSettings: () => show('settings'),
 });
 const casino = createCasino(ui, { getSave: () => save, persist, onBack: () => show('settings') });
-const cellar = createCellar(ui, { getSave: () => save, onBack: () => show('menu') });
+const cellar = createCellar(ui, { getSave: () => save, persist, onBack: () => show('menu') });
 if (view.trapdoor) {
   view.trapdoor.onOpening = () => menu.el.classList.add('sinking');
   view.trapdoor.onDrop = () => { if (screen === 'menu') show('cellar'); };
