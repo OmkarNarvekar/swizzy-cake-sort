@@ -12,17 +12,3 @@ export function spin(rng) {
   }
   return { reels, payout, prize };
 }
-
-/** slot = save.slot = { used, windowStart } */
-export function spinsAvailable(slot, now) {
-  if (slot.windowStart && now - slot.windowStart >= SLOT.refillMs) return { count: SLOT.spins, refillAt: 0, expired: true };
-  return { count: SLOT.spins - slot.used, refillAt: slot.windowStart ? slot.windowStart + SLOT.refillMs : 0, expired: false };
-}
-
-export function useSpin(slot, now) {
-  if (spinsAvailable(slot, now).expired) { slot.used = 0; slot.windowStart = 0; }
-  if (slot.used >= SLOT.spins) return false;
-  if (slot.used === 0) slot.windowStart = now;
-  slot.used++;
-  return true;
-}

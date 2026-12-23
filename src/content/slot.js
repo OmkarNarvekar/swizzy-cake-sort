@@ -1,7 +1,5 @@
-// Secret slot machine table. ~50% of spins pay something. Payouts are 10x (Omi's call: it's a treat).
+// Secret slot machine table. Spins are free and unlimited. ~50% of spins pay something. Payouts are 10x (Omi's call: it's a treat).
 export const SLOT = {
-  spins: 5,
-  refillMs: 5 * 60 * 1000,
   symbols: ['pixie', 'oreo', 'cake', 'coin', 'hammer', 'shuffle', 'swap', 'swan'],
   weights: [11, 11, 14, 14, 13, 13, 13, 11],
   // Checked top to bottom; first match wins.

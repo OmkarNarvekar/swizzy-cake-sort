@@ -12,7 +12,7 @@ export function defaultSave() {
     book: {},        // flavourId -> times baked, plus special stamps
     muted: false,      // legacy; settings.sfx is the source of truth
     settings: { theme: 'sunset', style: 'cel3d', sfx: true, volume: 0.8, reduceMotion: false },
-    slot: { used: 0, windowStart: 0 },
+    casino: { letters: 0, open: 0, derby: false }, // letters lit by wins, coins on the tables, secret race found
     stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
     history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }
     cosmetics: { owned: {}, oreo: { body: null, head: null, face: null, neck: null, back: null }, pixie: { body: null, head: null, face: null, neck: null, back: null }, plate: 'cream', board: 'wood' },

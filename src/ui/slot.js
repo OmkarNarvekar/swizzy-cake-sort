@@ -1,8 +1,10 @@
-// The secret trapdoor slot machine.
+// The club's slot machine: free spins, as many as she likes.
 import { h, createSign, catFace, coinIco, withCoins } from './dom.js';
 import { boosterIcon, icon } from './icons.js';
 import { SLOT } from '../content/slot.js';
-import { spin, spinsAvailable, useSpin } from '../game/slotlogic.js';
+import { spin } from '../game/slotlogic.js';
+import { WORD } from '../game/letters.js';
+import { fmt, rain } from './casino/kit.js';
 import { createRng } from '../core/rng.js';
 import { tween, ease } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
@@ -12,45 +14,38 @@ const SYM_H = 96;
 const symEl = (s) => h('div', { class: 'sym' }, s === 'oreo' || s === 'pixie' ? h('img', { src: catFace(s), alt: s }) : (s in TOOLS ? boosterIcon(s, 44) : s === 'coin' ? coinIco() : icon(s, 44)));
 const TOOLS = { hammer: 1, shuffle: 1, swap: 1 };
 
-export function createSlot(root, { getSave, persist, onBack }) {
+export function createSlot(root, { getSave, persist, onBack, onWin, onRest }) {
   const rng = createRng();
   const reels = [0, 1, 2].map(() => {
     const strip = h('div', { class: 'strip' }, symEl(SLOT.symbols[rng.int(8)]));
     return { el: h('div', { class: 'reel' }, strip), strip };
   });
   const info = h('div', { class: 'info' }, 'Line up 3 cats for the jackpot!');
-  const dots = h('div', { class: 'spins' });
-  const timer = h('div', { class: 'info', style: 'min-height:0;font-size:13px;opacity:.8' });
+  const sign = createSign(new Array(WORD.length).fill(false));
   const cats = h('div', { class: 'dance-cats' }, h('img', { src: catFace('pixie'), alt: 'Pixie' }), h('img', { src: catFace('oreo'), alt: 'Oreo' }));
   const coins = h('span');
   const lever = h('button', { class: 'btn lever', onclick: () => doSpin() }, 'SPIN!');
   const el = h('div', { class: 'screen slot' },
     h('button', { class: 'icon-btn corner left', onclick: () => { sfx.play('button'); onBack(); } }, icon('back', 26)),
     h('div', { class: 'corner right coins' }, coinIco(), coins),
-    createSign().el, cats,
+    sign.el, cats,
     h('div', { class: 'machine' }, h('div', { class: 'reels' }, ...reels.map((r) => r.el))),
-    info, lever, dots, timer,
+    info, lever, h('div', { class: 'info slot-foot' }, 'Free spins, no limit. Every win lights a letter.'),
   );
-  let spinning = false, iv = 0;
+  const shower = (n) => { if (!getSave().settings.reduceMotion) rain(el, n); };
+  let spinning = false;
 
   function refresh() {
     const s = getSave();
-    const a = spinsAvailable(s.slot, Date.now());
-    dots.replaceChildren(...Array.from({ length: SLOT.spins }, (_, i) => h('i', { class: i < a.count ? 'on' : '' })));
-    coins.textContent = s.coins;
-    lever.disabled = spinning || a.count <= 0;
-    if (a.refillAt && a.count < SLOT.spins) {
-      const ms = Math.max(0, a.refillAt - Date.now());
-      timer.textContent = `Spins refill in ${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-    } else timer.textContent = 'Spins refill every 5 minutes';
+    coins.textContent = fmt(s.coins);
+    lever.disabled = spinning;
+    sign.set(WORD.split('').map((_, i) => i < s.casino.letters));
   }
 
   async function doSpin() {
     const s = getSave();
     if (spinning) return;
     sfx.unlock();
-    if (!useSpin(s.slot, Date.now())) { info.textContent = 'Out of spins! The cats are napping 😴'; return; }
-    persist();
     spinning = true; refresh();
     cats.classList.remove('go');
     reels.forEach((r) => r.el.classList.remove('win'));
@@ -87,22 +82,17 @@ export function createSlot(root, { getSave, persist, onBack }) {
         s.book.slot = (s.book.slot || 0) + 1;
         cats.classList.add('go');
         sfx.play('win', { big: true }); sfx.play('purr');
-        rain(40);
-      } else if (p.tier === 2) { sfx.play('win'); rain(16); }
+        shower(40);
+      } else if (p.tier === 2) { sfx.play('win'); shower(16); }
       else sfx.play('coin');
     } else {
       info.textContent = ['So close!', 'The cats blinked.', 'Again!', 'Nope! Oreo sat on the lever.'][rng.int(4)];
     }
     persist();
+    const lit = p ? onWin() : -1;
     spinning = false; refresh();
-  }
-
-  function rain(n) {
-    for (let i = 0; i < n; i++) {
-      const c = h('div', { class: 'coinrain', style: `left:${Math.random() * 100}vw;animation-delay:${Math.random() * 0.8}s` }, Math.random() < 0.2 ? '🐾' : coinIco());
-      el.append(c);
-      setTimeout(() => c.remove(), 2600);
-    }
+    if (lit >= 0) sign.set(WORD.split('').map((_, i) => i <= lit), lit);
+    onRest();
   }
 
   root.append(el);
@@ -110,8 +100,7 @@ export function createSlot(root, { getSave, persist, onBack }) {
     el,
     show(v) {
       el.style.display = v ? '' : 'none';
-      clearInterval(iv);
-      if (v) { refresh(); iv = setInterval(refresh, 1000); }
+      if (v) refresh();
     },
   };
 }
