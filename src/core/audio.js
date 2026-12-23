@@ -137,6 +137,8 @@ const SOUNDS = {
   chomp: () => { noise({ dur: 0.07, vol: 0.25, f: 1200, f1: 400, q: 1.5 }); tone({ f0: 200, f1: 120, dur: 0.06, vol: 0.15 }); },
   smash: () => { noise({ dur: 0.25, vol: 0.35, f: 400, f1: 80, type: 'lowpass' }); tone({ f0: 120, f1: 40, dur: 0.25, vol: 0.4 }); },
   swoosh: () => noise({ dur: 0.3, vol: 0.12, f: 400, f1: 3000, q: 2 }),
+  motor: ({ dur = 0.5, down = false } = {}) => { tone({ type: 'sawtooth', f0: down ? 150 : 95, f1: down ? 80 : 135, dur, vol: 0.05, attack: 0.03, filter: { type: 'lowpass', f: 700 } }); tone({ type: 'square', f0: down ? 300 : 190, f1: down ? 160 : 270, dur, vol: 0.012, attack: 0.03 }); },
+  clack: () => { noise({ dur: 0.04, vol: 0.3, f: 3200, f1: 1800, q: 2 }); tone({ type: 'square', f0: 900, f1: 420, dur: 0.05, vol: 0.08 }); noise({ t: 0.05, dur: 0.05, vol: 0.18, f: 2200, f1: 900, q: 2 }); },
   tick: () => tone({ type: 'square', f0: 1800, dur: 0.02, vol: 0.04 }),
   win: ({ big = false } = {}) => {
     const seq = big ? [72, 76, 79, 84, 79, 84, 88, 91] : [72, 76, 79, 84];

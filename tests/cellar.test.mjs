@@ -49,11 +49,18 @@ test('guess doubles, boxes and tiles are fair', () => {
   for (let i = 0; i < 200; i++) between(R.hideTail(rng), 0, CELLAR.tiles - 1, 'tail');
 });
 
-test('claw: a full pit, fair toys, and now and then a swan', () => {
-  const rng = createRng(2); let swans = 0;
-  for (let i = 0; i < 2000; i++) { const p = R.stockClaw(rng); assert.equal(p.length, CELLAR.claw.spots); swans += p.includes(CELLAR.claw.swan); }
+test('claw: a full pit with every kind, fair toys, and now and then a swan', () => {
+  const rng = createRng(2), { spots, toys } = CELLAR.claw; let swans = 0;
+  for (let i = 0; i < 2000; i++) {
+    const pit = R.stockClaw(rng);
+    assert.equal(pit.length, spots);
+    for (const t of toys) assert.ok(pit.includes(t), t.id);
+    pit.splice(rng.int(spots), 1); pit.push(R.refillToy(pit, rng));
+    for (const t of toys) assert.ok(pit.includes(t), `${t.id} after a refill`);
+    swans += R.swanVisits(rng);
+  }
   between(swans / 2000, 0.03, 0.09, 'swan rate');
-  for (const t of CELLAR.claw.toys) between(t.x * t.hold, 0.95, 1.05, t.id);
+  for (const t of toys) between(t.x * t.hold, 0.95, 1.05, t.id);
 });
 
 test('jar: every play feeds it, and a burst pays it all and starts over', () => {

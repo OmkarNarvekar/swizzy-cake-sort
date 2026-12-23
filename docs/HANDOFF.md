@@ -195,6 +195,7 @@ Knock three times on the **cake stand** on the title screen (the stand, not the 
 - **Prizes and chances** are all in `content/cellar.js`. Each game gives back about what goes in, and the jar comes on top; `tests/cellar.test.mjs` fails if a change makes a game unfair.
 - **Rules** are in `game/cellar/rules.js`, **screens** in `ui/cellar/*`. It shares the club's purse, chips, SWIZZY letters and Cake Wheel.
 - **Money flow:** `ctx.bet(t)` takes the chip, `ctx.pay(t, bet, x)` books and saves the result at once, and `reveal(text)` shows the coins when the animation lands. Until then the purse display holds them back.
+- **Lucky Claw** runs on its own canvas (`ui/cellar/clawmachine.js`): round-body physics for the toys, a pendulum claw, camera, slow motion and particles. `claw.js` decides the result and calls `machine.grab(toy, held, shown)`. The wobble near the top happens on wins and losses alike, so it never gives the result away.
 - **To add a game:** rules and prizes as above, a `create<Game>(ctx)` screen built on `createGame` in `ui/cellar/kit.js`, an entry in `GAMES` in `ui/cellar/index.js`, and the file in `sw.js`.
 
 ### Shop and dressing room
