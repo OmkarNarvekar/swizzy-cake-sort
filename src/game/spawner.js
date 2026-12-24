@@ -41,7 +41,7 @@ export function createSpawner(rng, { easy = false } = {}) {
   }
 
   /** n slices of the given flavours (for second layers and rush orders). */
-  function fresh(flavours, n) { return makePlate(Array.from({ length: n }, (_, i) => ({ f: flavours[i % flavours.length] }))); }
+  function fresh(flavours, n) { return makePlate(Array.from({ length: n }, (_, i) => ({ f: flavours[i % flavours.length] })).sort((a, b) => flavours.indexOf(a.f) - flavours.indexOf(b.f))); }
   return {
     plate, fresh,
     tray(ctx, count = CONFIG.trayCount) { return Array.from({ length: count }, () => plate(ctx)); },

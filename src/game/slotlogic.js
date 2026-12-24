@@ -17,8 +17,9 @@ export function reelOdds() {
 const base = reelOdds();
 const KITTY_VISIT = Math.min(1, ((SLOT.kittyBoost - 1) * base.onecat) / base.none);
 
-export function spin(rng) {
+export function spin(rng, { jackpot = false } = {}) {
   const reels = [0, 1, 2].map(() => SLOT.symbols[rng.weighted(SLOT.weights)]);
+  if (jackpot) reels.forEach((_, i) => { reels[i] = rng.pick(CATS); });   // any three cats, so now and then it's the mega
   // A losing spin never shows a cat, so swapping one reel always makes exactly one kitty.
   if (!payoutOf(reels) && rng() < KITTY_VISIT) reels[rng.int(3)] = rng.pick(CATS);
   const payout = payoutOf(reels);
@@ -29,4 +30,16 @@ export function spin(rng) {
     if (payout.booster) prize.boosters[payout.booster(reels)] += payout.amount;
   }
   return { reels, payout, prize };
+}
+
+/**
+ * A spin that keeps the daily promise: one jackpot within the first SLOT.dailyJackpotWithin spins of each day.
+ * daily = save.casino.daily = { day, spins, at }: at is today's lucky spin, or 0 once a jackpot has landed.
+ */
+export function dailySpin(rng, daily, day) {
+  if (daily.day !== day) Object.assign(daily, { day, spins: 0, at: 1 + rng.int(SLOT.dailyJackpotWithin) });
+  daily.spins++;
+  const res = spin(rng, { jackpot: daily.spins === daily.at });
+  if (res.payout?.tier === 3) daily.at = 0;
+  return res;
 }

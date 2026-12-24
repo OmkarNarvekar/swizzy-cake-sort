@@ -2,10 +2,10 @@
 import { h, createSign, catFace, coinIco, withCoins } from './dom.js';
 import { boosterIcon, icon } from './icons.js';
 import { SLOT } from '../content/slot.js';
-import { spin } from '../game/slotlogic.js';
+import { dailySpin } from '../game/slotlogic.js';
 import { WORD } from '../game/letters.js';
 import { fmt, rain } from './casino/kit.js';
-import { createRng } from '../core/rng.js';
+import { createRng, todayKey } from '../core/rng.js';
 import { tween, ease } from '../core/tween.js';
 import { sfx } from '../core/audio.js';
 
@@ -50,7 +50,12 @@ export function createSlot(root, { getSave, persist, onBack, onWin, onRest }) {
     cats.classList.remove('go');
     reels.forEach((r) => r.el.classList.remove('win'));
     info.textContent = '…';
-    const res = spin(rng);
+    const res = dailySpin(rng, s.casino.daily, todayKey());
+    // Pay before the reels turn, so closing the app mid-spin never loses a jackpot. The screen catches up below.
+    s.coins += res.prize.coins;
+    for (const k in res.prize.boosters) s.boosters[k] += res.prize.boosters[k];
+    if (res.payout?.tier >= 3) s.book.slot = (s.book.slot || 0) + 1;
+    persist();
     sfx.play('creak');
     await Promise.all(reels.map((r, i) => {
       const n = 18 + i * 6;
@@ -67,11 +72,8 @@ export function createSlot(root, { getSave, persist, onBack, onWin, onRest }) {
         if (idx !== lastTick) { lastTick = idx; sfx.play('tick'); }
       } }).then(() => { sfx.play('land'); });
     }));
-    // pay out
     const p = res.payout;
     if (p) {
-      s.coins += res.prize.coins;
-      for (const k in res.prize.boosters) s.boosters[k] += res.prize.boosters[k];
       const bits = [];
       if (res.prize.coins) bits.push(`+${res.prize.coins} 🪙`);
       for (const [k, v] of Object.entries(res.prize.boosters)) if (v) bits.push(`+${v} ${EMOJI[k]}`);
@@ -79,7 +81,6 @@ export function createSlot(root, { getSave, persist, onBack, onWin, onRest }) {
       const catIdx = res.reels.map((r, i) => (r === 'oreo' || r === 'pixie' || p.tier >= 2 ? i : -1)).filter((i) => i >= 0);
       catIdx.forEach((i) => reels[i].el.classList.add('win'));
       if (p.tier >= 3) {
-        s.book.slot = (s.book.slot || 0) + 1;
         cats.classList.add('go');
         sfx.play('win', { big: true }); sfx.play('purr');
         shower(40);

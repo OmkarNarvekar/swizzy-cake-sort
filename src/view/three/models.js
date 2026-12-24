@@ -261,6 +261,7 @@ export function makePlate(plate) {
   plate.slices.forEach((s, i) => {
     const sl = makeSlice(s);
     sl.rotation.y = i * ARC;
+    sl.userData.seat = i;
     holder.add(sl);
     slices.set(s.id, sl);
   });

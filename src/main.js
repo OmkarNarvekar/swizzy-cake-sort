@@ -21,7 +21,7 @@ import { createDressRoom } from './ui/dressroom.js';
 import { diaryPanel } from './ui/diary.js';
 import { takePhoto } from './ui/photo.js';
 import { openLetter } from './ui/letter.js';
-import { GOLD_LETTER, giftWaiting, claimGift } from './game/gifts.js';
+import { nextGift, claimGift } from './game/gifts.js';
 import { toast } from './ui/dom.js';
 import { pet } from './game/moods.js';
 import { track, trackBeats } from './game/diary.js';
@@ -111,7 +111,7 @@ function show(name) {
   dress.show(name === 'dress');
   hud.show(name === 'game');
   stage.style.visibility = FLAT.includes(name) ? 'hidden' : 'visible';
-  if (name === 'menu') { birthdayGift(); goldLetter(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
+  if (name === 'menu') { birthdayGift(); giftLetter(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
   if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
@@ -155,14 +155,15 @@ function birthdayGift() {
   setTimeout(() => { toast(ui, '🎂 Happy Birthday, Swizzy! Here are 5,000 coins from Oreo & Pixie 💗'); sfx.play('tada'); menu.refresh(); }, 600);
 }
 
-/** One letter per save, with gold to make up for any that went missing. It comes back until it is collected. */
-function goldLetter() {
-  if (letter || !giftWaiting(save)) return;
-  letter = openLetter(ui, {
-    coins: GOLD_LETTER.coins, reduceMotion: save.settings.reduceMotion,
-    onCollect: () => { pullSave(save); const n = claimGift(save); persist(); return n; }, // another tab may have just paid it
-    onClose: () => { letter = null; menu.refresh(); },
-  });
+/** Shows the next uncollected letter. It comes back until it is collected. */
+function giftLetter() {
+  const gift = nextGift(save);
+  if (letter || !gift || screen !== 'menu') return;
+  letter = { ...openLetter(ui, {
+    gift, reduceMotion: save.settings.reduceMotion,
+    onCollect: () => { pullSave(save); const paid = claimGift(save, gift); persist(); return paid; }, // another tab may have just paid it
+    onClose: () => { letter = null; menu.refresh(); setTimeout(giftLetter, 900); },
+  }), gift };
 }
 
 // ---------------- run flow ----------------
@@ -321,7 +322,7 @@ function syncTabs() {
   if (screen === 'casino') casino.refresh();
   if (screen === 'cellar') cellar.refresh();
   shop?.refresh();
-  if (!giftWaiting(save)) letter?.close();
+  if (letter && save.gifts?.[letter.gift.id]) letter.close();
 }
 window.addEventListener('storage', syncTabs);
 window.addEventListener('pageshow', syncTabs);

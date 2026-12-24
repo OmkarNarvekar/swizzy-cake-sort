@@ -5,6 +5,7 @@ import { sfx } from '../../core/audio.js';
 import { CONFIG } from '../../content/config.js';
 import { FLAVOUR } from '../../content/flavours.js';
 import * as M from './models.js';
+import { seat, inARow } from '../seating.js';
 import { createComicPass } from './comic.js';
 import { CAT_ACTS } from './catActs.js';
 import { dressCat, animateOutfit } from './wardrobe.js';
@@ -109,7 +110,6 @@ const FEVER = { bg: new THREE.Color(0x3b1470), ground: new THREE.Color(0x7a35b8)
 const RAINBOW = [0xff3d8b, 0x2de2e6, 0xffe066].map((c) => new THREE.Color(c));
 const UP = new THREE.Vector3(0, 1, 0);
 const MID = M.BISECT.clone().multiplyScalar(M.SLICE_R * 0.6);   // middle of a slice, from its tip
-const nearAngle = (from, target) => { while (from - target > Math.PI) from -= Math.PI * 2; while (target - from > Math.PI) from += Math.PI * 2; return from; };
 
 export class ThreeView {
   init(container) {
@@ -1065,9 +1065,9 @@ export class ThreeView {
       this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.6, 0)), { count: 24, colors: [0xff5c8a, 0xffd23f, 0x5fd3ff, 0x8a5cf6], speed: 3, up: 3.5 });
       obj.remove(box); obj.userData.box = null;
     }
+    this.arrange(obj, b.order);
     obj.userData.holder.visible = true;
     for (const s of b.slices) { const sl = obj.userData.slices.get(s.id); if (sl) { M.dressSlice(sl, s); M.setGap(sl, M.GAP); } }
-    this.layout(obj, b.order);
     this.wobble(obj);
     await wait(0.2);
   }
@@ -1130,7 +1130,6 @@ export class ThreeView {
     const jobs = b.shed.map((s) => {
       const o = this.plates.get(s.plateId); if (!o) return null;
       const out = s.sliceIds.map((id) => { const sl = o.userData.slices.get(id); o.userData.slices.delete(id); return sl; }).filter(Boolean);
-      this.layout(o, s.order);
       this.wobble(o);
       return Promise.all(out.map((sl, k) => {
         const from = sl.position.clone();
@@ -1148,40 +1147,13 @@ export class ThreeView {
     return to(obj.scale, { x: b, y: b, z: b }, dur, ease.outElastic);
   }
 
-  layout(obj, order, dur = 0.22, skip = new Set()) {
-    order.forEach((id, i) => {
-      const sl = obj.userData.slices.get(id);
-      if (!sl || skip.has(id)) return;
-      const tgt = M.slotAngle(i);
-      const y0 = nearAngle(sl.rotation.y, tgt);
-      // each move gets a ticket, so an older, slower one can't drag the slice back
-      const ticket = (sl.userData.move = (sl.userData.move || 0) + 1);
-      sl.userData.slot = tgt;
-      tween({ dur, ease: ease.outBack, onUpdate: (k) => { if (sl.userData.move === ticket) sl.rotation.y = lerp(y0, tgt, k); } });
-    });
-  }
+  /** Seat every slice in this order at once. Only for plates nobody can see yet. */
+  arrange(obj, order) { order.forEach((id, i) => { const sl = obj.userData.slices.get(id); if (sl) { sl.userData.seat = i; sl.rotation.y = M.slotAngle(i); } }); }
 
-  /**
-   * layout() for a plate that is meant to be standing still: renumber the slots around the slices instead of
-   * sliding slices to the slots, so closing up after a slice leaves doesn't look like a second plate turning.
-   * Resolves once any slice that still had to slide has arrived.
-   */
-  settle(obj, order, dur, skip = new Set()) {
-    const stay = order.filter((id) => obj.userData.slices.has(id) && !skip.has(id));
-    if (stay.length) {
-      const first = obj.userData.slices.get(stay[0]);
-      const shift = (first.userData.slot ?? first.rotation.y) - M.slotAngle(order.indexOf(stay[0]));
-      obj.userData.holder.rotation.y += shift;
-      for (const id of stay) obj.userData.slices.get(id).rotation.y -= shift;
-    }
-    const slides = stay.some((id) => Math.abs(Math.sin((obj.userData.slices.get(id).rotation.y - M.slotAngle(order.indexOf(id))) / 2)) > 0.01);
-    this.layout(obj, order, dur, skip);
-    return slides ? wait(dur) : Promise.resolve();
-  }
-
-  /** How a plate must turn so these slots face another plate: { by: signed angle, dur }, the shorter way round. */
-  aim(obj, slots, at, speed) {
+  /** How a plate must turn so these seats face another plate: { by: signed angle, dur }, the shorter way round. */
+  aim(obj, seats, at, speed) {
     const TURN = Math.PI * 2, p = obj.position;
+    const slots = seats.map(M.slotAngle);
     const middle = Math.atan2(slots.reduce((n, a) => n + Math.sin(a), 0), slots.reduce((n, a) => n + Math.cos(a), 0)) + M.slotAngle(0.5);
     let by = Math.atan2(p.z - at.z, at.x - p.x) - middle - obj.userData.holder.rotation.y;
     by -= Math.round(by / TURN) * TURN;
@@ -1195,8 +1167,9 @@ export class ThreeView {
   }
 
   /**
-   * One thing moves at a time: the giver turns its slices to face the catcher, then the catcher turns its
-   * gap to face them, and only when both plates are still do the slices jump across.
+   * Matching slices jump to their new plate; nothing else on either plate moves. A plate only turns to line up
+   * when every slice on it is the flavour being moved, so other flavours never get swung around.
+   * One thing at a time: giver turns, catcher turns, then the slices jump between plates standing still.
    * `b.over` is a full plate in between: the slices bounce off the top of it on the way.
    */
   async on_transfer(b) {
@@ -1207,71 +1180,76 @@ export class ThreeView {
     const speed = Math.max(T.rush[1], 1 - (this.chain - 1) * T.rush[0]);
     const way = (b.to[0] - b.from[0] || b.to[1] - b.from[1]) > 0 ? -1 : 1;   // roll in the direction of travel
     const over = b.over ? this.plateAt(b.over) : null;
-    const srcHold = src.userData.holder, dstHold = dst.userData.holder;
-    const ids = b.sliceIds.filter((id) => src.userData.slices.has(id));
-    if (!ids.length) return;
-    const slots = ids.map((id) => M.slotAngle(b.toOrder.indexOf(id)));
-    const air = (calm ? 0.28 : T.hop) * speed * (over ? 1.8 : 1);
-    const openGap = () => this.settle(dst, b.toOrder, 0.2, new Set(ids));
-    if (calm) openGap();
-    else {
-      const leaving = ids.map((id) => { const sl = src.userData.slices.get(id); return sl.userData.slot ?? sl.rotation.y; });
-      await this.turnBy(src, this.aim(src, leaving, (over || dst).position, speed));
-      sfx.play('twirl', { i: this.chain % 4 });
-      const opened = openGap();
-      await Promise.all([opened, this.turnBy(dst, this.aim(dst, slots, (over || src).position, speed))]);
-    }
-    const plateYaw = dstHold.rotation.y;   // still from here until the slices have landed
-    const bounce = over && dst.worldToLocal(over.position.clone()).sub(dstHold.position).setY(M.CAKE_TOP);
+    const seatOf = (sl) => sl.userData.seat;
+    const bySeat = new Map(b.sliceIds.map((id) => src.userData.slices.get(id)).filter(Boolean).map((sl) => [seatOf(sl), sl]));
+    if (!bySeat.size) return;
+    const moving = inARow([...bySeat.keys()]).map((n) => bySeat.get(n));
+    const matches = (sl) => sl.userData.slice.f === b.f;
+    const here = [...dst.userData.slices.values()], mates = here.filter(matches), others = here.filter((sl) => !matches(sl));
 
-    const hops = ids.map((id, k) => {
-      const sl = src.userData.slices.get(id);
-      const slot = slots[k];
-      // Work in the catching plate's space, ignoring which way it faces, and follow the middle of the slice rather than its tip.
-      const yaw0 = srcHold.rotation.y + sl.rotation.y;
-      const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(dstHold.position).add(MID.clone().applyAxisAngle(UP, yaw0));
-      src.userData.slices.delete(id);
-      dst.userData.slices.set(id, sl);
-      sl.userData.slot = slot;
-      sl.userData.move = (sl.userData.move || 0) + 1;   // cancels any tidying still under way
-      dstHold.add(sl);
-      // Turn round in the air so the tip points at the new plate's centre. Slices that jump together turn the same way.
-      let turn = plateYaw + slot - yaw0;
-      turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
-      if (!calm && Math.abs(turn) > Math.PI / 2 && Math.sign(turn) !== way) turn += way * Math.PI * 2;
-      const wait0 = k * T.stagger * speed, total = wait0 + air;
-      const pose = (u) => {
-        const t = ease.inOutSine(u), up = Math.abs(Math.sin(Math.PI * t * (over ? 2 : 1)));
-        const yaw = yaw0 + turn * t;
-        const to = sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot);
-        if (!over) to.lerp(from, 1 - t);
-        else if (t < 0.5) to.lerpVectors(from, bounce, t * 2);
-        else to.lerp(bounce, 2 - t * 2);
-        to.sub(MID.clone().applyAxisAngle(UP, yaw));
-        sl.position.y += up * T.height;
-        sl.position.applyAxisAngle(UP, -plateYaw);
-        sl.rotation.set(0, yaw - plateYaw, 0);
-        const st = calm ? 0 : up * T.stretch;
-        sl.scale.set(1 - st * 0.4, 1 + st, 1 - st * 0.4);
-      };
-      pose(0);
-      let hopped = false, bounced = !over;
-      return tween({
-        dur: total, ease: ease.linear,
-        onUpdate: (raw) => {
-          const u = Math.max(0, (raw * total - wait0) / air);
-          if (!hopped && u > 0) { hopped = true; sfx.play('hop', { i: k + (this.chain % 4) }); }
-          if (!bounced && u > 0.5) { bounced = true; sfx.play('land'); this.wobble(over); }
-          pose(Math.min(u, 1));
-        },
-      }).then(() => { sl.position.set(0, 0, 0); sl.rotation.y = slot; this.wobble(dst); });
-    });
-    await Promise.all(hops);
+    if (!calm && [...src.userData.slices.values()].every(matches)) await this.turnBy(src, this.aim(src, moving.map(seatOf), (over || dst).position, speed));
+    const come = (over || src).position, p = dst.position;
+    const toward = (Math.atan2(p.z - come.z, come.x - p.x) - dst.userData.holder.rotation.y) / M.slotAngle(1) - 0.5;
+    const seats = seat(others.map(seatOf), mates.map(seatOf), moving.length, toward);
+    if (!calm && mates.length && !others.length) {
+      sfx.play('twirl', { i: this.chain % 4 });
+      await this.turnBy(dst, this.aim(dst, seats.arrive, come, speed));
+    }
+
+    const jumps = moving.map((sl, k) => ({ sl, from: src, seat: seats.arrive[k], over, wait: k * T.stagger * speed, note: k + (this.chain % 4) }));
+    // a match that was boxed in between other flavours hops over to join them
+    mates.forEach((sl, k) => { if (seats.mates[k] !== seatOf(sl)) jumps.push({ sl, from: dst, seat: seats.mates[k], over: null, wait: 0 }); });
+    for (const { sl } of jumps) { src.userData.slices.delete(sl.userData.id); dst.userData.slices.set(sl.userData.id, sl); }
+    await Promise.all(jumps.map((j) => this.jump(j, dst, { way, speed, calm })));
     sfx.play('land');
-    const closed = this.settle(src, b.fromOrder, 0.25);
     if (calm) return;
-    this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4 + ids.length * 2, colors: [FLAVOUR[b.f]?.frosting ?? 0xffffff, 0xffffff], speed: 2, up: 2, life: 0.6 });
-    await closed;
+    this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4 + moving.length * 2, colors: [FLAVOUR[b.f]?.frosting ?? 0xffffff, 0xffffff], speed: 2, up: 2, life: 0.6 });
+  }
+
+  /** One slice jumps from where it is into a seat on dst, turning in the air so its tip points at the centre. */
+  jump({ sl, from: plate, seat: n, over, wait: wait0, note }, dst, { way, speed, calm }) {
+    const T = CONFIG.spin, hold = dst.userData.holder, TURN = Math.PI * 2;
+    const slot = M.slotAngle(n), plateYaw = hold.rotation.y;
+    // Work in the new plate's space, ignoring which way it faces, and follow the middle of the slice rather than its tip.
+    const yaw0 = plate.userData.holder.rotation.y + sl.rotation.y;
+    const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(hold.position).add(MID.clone().applyAxisAngle(UP, yaw0));
+    const bounce = over && dst.worldToLocal(over.position.clone()).sub(hold.position).setY(M.CAKE_TOP);
+    sl.userData.seat = n;
+    hold.add(sl);
+    let turn = plateYaw + slot - yaw0;
+    turn -= Math.round(turn / TURN) * TURN;
+    if (!calm && Math.abs(turn) > Math.PI / 2 && Math.sign(turn) !== way) turn += way * TURN;   // slices that jump together turn the same way
+    const air = (calm ? 0.28 : T.hop) * speed * (over ? 1.8 : 1), total = wait0 + air;
+    const pose = (u) => {
+      const t = ease.inOutSine(u), up = Math.abs(Math.sin(Math.PI * t * (over ? 2 : 1)));
+      const yaw = yaw0 + turn * t;
+      const to = sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot);
+      if (!over) to.lerp(from, 1 - t);
+      else if (t < 0.5) to.lerpVectors(from, bounce, t * 2);
+      else to.lerp(bounce, 2 - t * 2);
+      to.sub(MID.clone().applyAxisAngle(UP, yaw));
+      sl.position.y += up * T.height;
+      sl.position.applyAxisAngle(UP, -plateYaw);
+      sl.rotation.set(0, yaw - plateYaw, 0);
+      const st = calm ? 0 : up * T.stretch;
+      sl.scale.set(1 - st * 0.4, 1 + st, 1 - st * 0.4);
+    };
+    pose(0);
+    let hopped = note === undefined, bounced = !over;
+    return tween({
+      dur: total, ease: ease.linear,
+      onUpdate: (raw) => {
+        const u = Math.max(0, (raw * total - wait0) / air);
+        if (!hopped && u > 0) { hopped = true; sfx.play('hop', { i: note }); }
+        if (!bounced && u > 0.5) { bounced = true; sfx.play('land'); this.wobble(over); }
+        pose(Math.min(u, 1));
+      },
+    }).then(() => {
+      sl.position.set(0, 0, 0); sl.rotation.y = slot;
+      // only the slice that landed squashes, not its neighbours
+      sl.scale.set(1.12, 0.84, 1.12);
+      to(sl.scale, { x: 1, y: 1, z: 1 }, 0.45, ease.outElastic);
+    });
   }
 
   wobble(obj) {
@@ -1300,7 +1278,6 @@ export class ThreeView {
     }
     this.particles.spawn(obj.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { kind: 'sparkle', count: 14, colors: [0xffffff, 0xffe066, 0x9be8ff], emissive: true, speed: 1.6, up: 2.5, gravity: 3 });
     sfx.play('letter');
-    this.layout(obj, b.order);
     await wait(0.25);
   }
 
@@ -1477,7 +1454,6 @@ export class ThreeView {
           sl.rotation.z = k * 2; sl.scale.setScalar(s0 * (1 - k * 0.8));
         } }).then(() => { this.scene.remove(sl); this.particles.spawn(target, { kind: 'sparkle', count: 4, speed: 1, up: 0.5, emissive: true, colors: [col, 0xffffff] }); }));
       });
-      this.layout(obj, l.order, 0.25);
     });
     sfx.play('whoosh');
     await Promise.all(flights);
