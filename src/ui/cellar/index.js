@@ -156,7 +156,7 @@ export function createCellar(root, { getSave, persist, onBack }) {
     if (visible && !cur && wheelReady(getSave())) setTimeout(() => { if (visible) openCakeWheel(ctx); }, 500);
   }
   return {
-    el: lobby,
+    el: lobby, refresh: () => ctx.refresh(),
     show(v) { if (!v && !visible) return; visible = v; if (!v) closeBurst?.(); closeBurst = null; enter('lobby'); },
     /** Comes in through the trapdoor: down the tunnel first, unless motion is reduced. */
     dropIn(show) { if (calm()) show(); else fallShow(root, show); },

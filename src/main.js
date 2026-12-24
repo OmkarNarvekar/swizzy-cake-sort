@@ -1,7 +1,7 @@
 // Boot + glue: wires the pure game, the renderer and the DOM UI together.
 import { createView } from './view/View.js';
 import { updateTweens, gameDt } from './core/tween.js';
-import { loadSave, saveSave } from './core/storage.js';
+import { loadSave, saveSave, pullSave, replaceSave } from './core/storage.js';
 import { sfx } from './core/audio.js';
 import { dailySeed } from './core/rng.js';
 import { CONFIG } from './content/config.js';
@@ -20,6 +20,8 @@ import { PLATES, BOARDS, cleanOutfit } from './content/cosmetics.js';
 import { createDressRoom } from './ui/dressroom.js';
 import { diaryPanel } from './ui/diary.js';
 import { takePhoto } from './ui/photo.js';
+import { openLetter } from './ui/letter.js';
+import { GOLD_LETTER, giftWaiting, claimGift } from './game/gifts.js';
 import { toast } from './ui/dom.js';
 import { pet } from './game/moods.js';
 import { track, trackBeats } from './game/diary.js';
@@ -51,6 +53,8 @@ let armed = null;        // booster waiting for a tap: { id, first? }
 let screen = 'menu';
 const FLAT = ['casino', 'settings', 'cellar']; // screens that cover the 3D stage
 let dressPtr = null;
+let letter = null;       // the letter on the start screen, while it is open
+let shop = null;         // the shop sheet, while it is open
 
 // ---------------- UI ----------------
 const hud = createHud(ui, {
@@ -69,7 +73,7 @@ const menu = createMenu(ui, {
   onBook: () => cakeBookPanel(ui, save, view.cakeThumb ? (f) => view.cakeThumb(f) : null),
   onDiary: () => diaryPanel(ui, { save, persist, onChange: () => menu.refresh() }),
   onRecords: () => recordsPanel(ui, save),
-  onShop: () => openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => applyCosmetics(), onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn, onDress: () => show('dress') }),
+  onShop: () => { shop = openShop(ui, { save, persist, themes: THEMES, onOutfit: (who, fit) => view.setOutfit(who, fit), onPlate: (p) => view.setPlateStyle(p), onBoard: (b) => view.setBoardStyle(b), onPreview: (who, pieces) => view.setOutfit(who, pieces), onClose: () => { shop = null; applyCosmetics(); }, onTheme: () => applySettings(save.settings), onChange: () => menu.refresh(), thumb: thumbFn, onDress: () => show('dress') }); },
   onSettings: () => show('settings'),
 });
 const casino = createCasino(ui, { getSave: () => save, persist, onBack: () => show('settings') });
@@ -94,7 +98,7 @@ const settings = createSettings(ui, {
   onBack: () => show('menu'),
   onSecret: () => show('casino'),
   onChange: applySettings,
-  onReset: () => { save = defaultSave(); persist(); applySettings(save.settings); applyCosmetics(); show('menu'); },
+  onReset: () => { const { gifts } = save; save = defaultSave(); if (gifts) save.gifts = gifts; /* one-time presents stay used */ replaceSave(save); applySettings(save.settings); applyCosmetics(); show('menu'); },
 });
 
 function show(name) {
@@ -107,7 +111,7 @@ function show(name) {
   dress.show(name === 'dress');
   hud.show(name === 'game');
   stage.style.visibility = FLAT.includes(name) ? 'hidden' : 'visible';
-  if (name === 'menu') { birthdayGift(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
+  if (name === 'menu') { birthdayGift(); goldLetter(); view.setMode('menu'); requestAnimationFrame(() => view.setInsets(window.innerHeight * 0.22, menu.stackHeight() + 30)); }
   if (name === 'dress') { view.setMode('dress', dress.who); requestAnimationFrame(() => { view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); }); }
   if (name === 'game') { view.setMode('game'); requestAnimationFrame(() => { const i = hud.insets(); view.setInsets(i.top, i.bottom); }); }
 }
@@ -149,6 +153,16 @@ function birthdayGift() {
   if (save.bdayGift === y) return;
   save.bdayGift = y; save.coins += 5000; persist();
   setTimeout(() => { toast(ui, '🎂 Happy Birthday, Swizzy! Here are 5,000 coins from Oreo & Pixie 💗'); sfx.play('tada'); menu.refresh(); }, 600);
+}
+
+/** One letter per save, with gold to make up for any that went missing. It comes back until it is collected. */
+function goldLetter() {
+  if (letter || !giftWaiting(save)) return;
+  letter = openLetter(ui, {
+    coins: GOLD_LETTER.coins, reduceMotion: save.settings.reduceMotion,
+    onCollect: () => { pullSave(save); const n = claimGift(save); persist(); return n; }, // another tab may have just paid it
+    onClose: () => { letter = null; menu.refresh(); },
+  });
 }
 
 // ---------------- run flow ----------------
@@ -295,6 +309,22 @@ show('menu');
 window.__swizzy = { view, get save() { return save; }, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');
 window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } if (screen === 'dress') view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); });
-document.addEventListener('visibilitychange', () => { last = performance.now(); persist(); });
+/** Another tab may have saved since: take its progress in before showing or playing on. */
+function syncTabs() {
+  const looks = JSON.stringify(save.cosmetics);
+  if (!pullSave(save)) return;
+  applySettings(save.settings);
+  if (JSON.stringify(save.cosmetics) !== looks) applyCosmetics();
+  if (screen === 'menu') menu.refresh();
+  if (screen === 'game') { hud.setCoins(save.coins); hud.setBoosters(save); }
+  if (screen === 'dress') dress.refresh();
+  if (screen === 'casino') casino.refresh();
+  if (screen === 'cellar') cellar.refresh();
+  shop?.refresh();
+  if (!giftWaiting(save)) letter?.close();
+}
+window.addEventListener('storage', syncTabs);
+window.addEventListener('pageshow', syncTabs);
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) persist(); else syncTabs(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

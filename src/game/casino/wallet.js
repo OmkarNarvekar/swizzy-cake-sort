@@ -37,7 +37,7 @@ export function tipIfBroke(save) {
 /** Bets left behind when the app closed go back in the purse. */
 export function refundOpen(save) {
   const n = save.casino.open;
-  save.casino.open = 0; save.coins += n;
+  save.casino.open = 0; save.coins = Math.max(0, save.coins + n); // open can dip below 0 if another tab already refunded a live bet
   return n;
 }
 

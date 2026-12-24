@@ -23,17 +23,61 @@ export function defaultSave() {
   };
 }
 
+// The game can be open in several tabs, all sharing one stored save. Each tab remembers what it last
+// read or wrote (`base`), so it can tell its own changes from another tab's and keep both.
+let base = null, lastRaw = null;
+
+const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const parse = (raw) => { try { const o = JSON.parse(raw || 'null'); return o && typeof o === 'object' ? o : null; } catch { return null; } };
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
 export function loadSave() {
-  const base = defaultSave();
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!raw) return base;
-    return deepMerge(base, raw);
-  } catch { return base; }
+  const raw = read(), stored = parse(raw);
+  const save = stored ? deepMerge(defaultSave(), stored) : defaultSave();
+  base = clone(save); lastRaw = raw;
+  return save;
+}
+
+/** Bring in what another tab has stored since, updating `save` in place. True if anything came in. */
+export function pullSave(save) {
+  const raw = read();
+  if (raw === lastRaw) return false;
+  const stored = parse(raw);
+  if (!stored) return false; // wiped or damaged: keep what this tab has
+  const theirs = deepMerge(defaultSave(), stored);
+  merge(save, base || {}, theirs, '');
+  base = clone(theirs); lastRaw = raw;
+  return true;
 }
 
 export function saveSave(save) {
-  try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode etc. */ }
+  pullSave(save);
+  write(save);
+}
+
+/** Overwrite the stored save without merging (Reset progress). */
+export function replaceSave(save) { write(save); }
+
+function write(save) {
+  const raw = JSON.stringify(save);
+  try { localStorage.setItem(KEY, raw); base = JSON.parse(raw); lastRaw = raw; } catch { /* private mode etc. */ }
+}
+
+// Changed in two tabs at once: running totals add up, records keep the higher one, anything else goes to the tab saving now.
+const TOTAL = /^(coins|boosters\.\w+|book\..+|casino\.open|cellar\.bursts|stats\.(runs|cakes|swizzys|coinsEarned|golds|playMs)|history\.[^.]+\.(runs|cakes|swizzys|coins))$/;
+const RECORD = /^(best|bestEasy|stats\.bestCombo|history\.[^.]+\.(best|daily|combo))$/;
+
+/** Three-way merge into `mine`, keeping its nested objects so anything holding one stays up to date. */
+function merge(mine, was, theirs, path) {
+  for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+    const m = mine[k], w = was[k], t = theirs[k], at = path + k;
+    if (isObj(m) && isObj(t)) { merge(m, isObj(w) ? w : {}, t, at + '.'); continue; }
+    if (JSON.stringify(m) === JSON.stringify(w)) { if (t === undefined) delete mine[k]; else mine[k] = clone(t); continue; } // untouched here
+    if (JSON.stringify(t) === JSON.stringify(w)) continue; // untouched there
+    if (TOTAL.test(at)) { const sum = (t || 0) + (m || 0) - (w || 0); mine[k] = at === 'casino.open' ? sum : Math.max(0, sum); }
+    else if (RECORD.test(at)) mine[k] = Math.max(m || 0, t || 0);
+  }
 }
 
 function deepMerge(base, over) {

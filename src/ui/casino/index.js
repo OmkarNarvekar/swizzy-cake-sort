@@ -116,6 +116,6 @@ export function createCasino(root, { getSave, persist, onBack }) {
     if (cur) cur.refresh();
     if (visible && room === 'lobby' && wheelReady(getSave())) setTimeout(() => { if (visible) openCakeWheel(ctx); }, 500);
   }
-  return { show(v) { if (v === visible && !v) { hideAll(); return; } visible = v; enter('lobby'); } };
+  return { refresh() { ctx.refresh(); slot.refresh(); }, show(v) { if (v === visible && !v) { hideAll(); return; } visible = v; enter('lobby'); } };
   function hideAll() { lobby.style.display = 'none'; slot.show(false); }
 }
