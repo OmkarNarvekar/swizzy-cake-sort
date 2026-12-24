@@ -1179,15 +1179,15 @@ export class ThreeView {
     return slides ? wait(dur) : Promise.resolve();
   }
 
-  /** How a plate must turn so these slots face another plate: { by: signed angle, dur }. Always a visible turn, the shorter way round. */
+  /** How a plate must turn so these slots face another plate: { by: signed angle, dur }, the shorter way round. */
   aim(obj, slots, at, speed) {
-    const TURN = Math.PI * 2, least = Math.PI / 3, p = obj.position;
+    const TURN = Math.PI * 2, p = obj.position;
     const middle = Math.atan2(slots.reduce((n, a) => n + Math.sin(a), 0), slots.reduce((n, a) => n + Math.cos(a), 0)) + M.slotAngle(0.5);
-    const left = (((Math.atan2(p.z - at.z, at.x - p.x) - middle - obj.userData.holder.rotation.y) % TURN) + TURN) % TURN, right = TURN - left;
-    const far = (d) => (d < least ? d + TURN : d);
-    const by = far(left) <= far(right) ? far(left) : -far(right);
-    const [quick, full] = CONFIG.spin.aim;
-    return { by, dur: lerp(quick, full, Math.min(1, Math.abs(by) / TURN)) * speed };
+    let by = Math.atan2(p.z - at.z, at.x - p.x) - middle - obj.userData.holder.rotation.y;
+    by -= Math.round(by / TURN) * TURN;
+    if (Math.abs(by) < 0.02) return { by: 0, dur: 0 };   // already facing
+    const [quick, half] = CONFIG.spin.aim;
+    return { by, dur: lerp(quick, half, Math.abs(by) / Math.PI) * speed };
   }
   turnBy(obj, { by, dur }) {
     const h = obj.userData.holder, from = h.rotation.y % (Math.PI * 2);
@@ -1195,8 +1195,8 @@ export class ThreeView {
   }
 
   /**
-   * Spin, jump, spin, with only one plate ever turning at a time: the giver turns its slices to face
-   * the catcher and stops, then the catcher brings its gap round to meet them as they jump across.
+   * One thing moves at a time: the giver turns its slices to face the catcher, then the catcher turns its
+   * gap to face them, and only when both plates are still do the slices jump across.
    * `b.over` is a full plate in between: the slices bounce off the top of it on the way.
    */
   async on_transfer(b) {
@@ -1213,25 +1213,21 @@ export class ThreeView {
     const slots = ids.map((id) => M.slotAngle(b.toOrder.indexOf(id)));
     const air = (calm ? 0.28 : T.hop) * speed * (over ? 1.8 : 1);
     const openGap = () => this.settle(dst, b.toOrder, 0.2, new Set(ids));
-    let delay = 0, meetBy = 0;
     if (calm) openGap();
     else {
       const leaving = ids.map((id) => { const sl = src.userData.slices.get(id); return sl.userData.slot ?? sl.rotation.y; });
       await this.turnBy(src, this.aim(src, leaving, (over || dst).position, speed));
-      openGap();
-      const meet = this.aim(dst, slots, (over || src).position, speed);
-      meetBy = meet.by;
-      delay = Math.max(0, meet.dur - air);   // so the first slice lands just as the gap arrives
-      this.turnBy(dst, meet);
       sfx.play('twirl', { i: this.chain % 4 });
+      const opened = openGap();
+      await Promise.all([opened, this.turnBy(dst, this.aim(dst, slots, (over || src).position, speed))]);
     }
-    const endYaw = dstHold.rotation.y + meetBy;   // where the catcher will stop
+    const plateYaw = dstHold.rotation.y;   // still from here until the slices have landed
     const bounce = over && dst.worldToLocal(over.position.clone()).sub(dstHold.position).setY(M.CAKE_TOP);
 
     const hops = ids.map((id, k) => {
       const sl = src.userData.slices.get(id);
       const slot = slots[k];
-      // Work in the catching plate's space, ignoring its spin, and follow the middle of the slice rather than its tip.
+      // Work in the catching plate's space, ignoring which way it faces, and follow the middle of the slice rather than its tip.
       const yaw0 = srcHold.rotation.y + sl.rotation.y;
       const from = dst.worldToLocal(sl.getWorldPosition(new THREE.Vector3())).sub(dstHold.position).add(MID.clone().applyAxisAngle(UP, yaw0));
       src.userData.slices.delete(id);
@@ -1240,14 +1236,14 @@ export class ThreeView {
       sl.userData.move = (sl.userData.move || 0) + 1;   // cancels any tidying still under way
       dstHold.add(sl);
       // Turn round in the air so the tip points at the new plate's centre. Slices that jump together turn the same way.
-      let turn = endYaw + slot - yaw0;
+      let turn = plateYaw + slot - yaw0;
       turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
       if (!calm && Math.abs(turn) > Math.PI / 2 && Math.sign(turn) !== way) turn += way * Math.PI * 2;
-      const wait0 = delay + k * T.stagger * speed, total = wait0 + air;
+      const wait0 = k * T.stagger * speed, total = wait0 + air;
       const pose = (u) => {
         const t = ease.inOutSine(u), up = Math.abs(Math.sin(Math.PI * t * (over ? 2 : 1)));
-        const plateYaw = dstHold.rotation.y, yaw = yaw0 + turn * t;
-        const to = sl.position.copy(MID).applyAxisAngle(UP, endYaw + slot);
+        const yaw = yaw0 + turn * t;
+        const to = sl.position.copy(MID).applyAxisAngle(UP, plateYaw + slot);
         if (!over) to.lerp(from, 1 - t);
         else if (t < 0.5) to.lerpVectors(from, bounce, t * 2);
         else to.lerp(bounce, 2 - t * 2);
