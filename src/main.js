@@ -5,7 +5,7 @@ import { loadSave, saveSave, pullSave, replaceSave } from './core/storage.js';
 import { sfx } from './core/audio.js';
 import { dailySeed } from './core/rng.js';
 import { CONFIG } from './content/config.js';
-import { createRun } from './game/run.js';
+import { createRun, savedRun } from './game/run.js';
 import { attachInput } from './input/drag.js';
 import { createHud } from './ui/hud.js';
 import { createMenu } from './ui/menu.js';
@@ -60,7 +60,8 @@ let shop = null;         // the shop sheet, while it is open
 const hud = createHud(ui, {
   getView: () => view,
   onHome: async () => {
-    if (!run || busy) return;
+    if (!run || busy || run.state.over) return;   // over: the end-of-run panel is on its way
+    if (run.state.easy) { diaryNotes(track(save, 'score', run.state.score)); persist(); endRun(false); return; }   // her board waits for her
     if (await confirmPanel(ui, 'Leave this run?', 'Leave')) endRun(true);
   },
   onBooster: (id) => boosterTap(id),
@@ -69,7 +70,13 @@ ui.append(hud.el);
 
 const menu = createMenu(ui, {
   getSave: () => save,
-  onPlay: () => startRun('endless'),
+  onPlay: () => startRun('endless', savedRun(save)),
+  onNewGame: async () => {
+    if (!(await confirmPanel(ui, 'Start a new game? Your saved board will be cleared.', 'New game', 'Keep it'))) return;
+    const old = savedRun(save);
+    if (old) { run = createRun({ save, resume: old, onSave: persist }); finishRun(); }
+    startRun('endless');
+  },
   onBook: () => cakeBookPanel(ui, save, view.cakeThumb ? (f) => view.cakeThumb(f) : null),
   onDiary: () => diaryPanel(ui, { save, persist, onChange: () => menu.refresh() }),
   onRecords: () => recordsPanel(ui, save),
@@ -167,9 +174,9 @@ function giftLetter() {
 }
 
 // ---------------- run flow ----------------
-async function startRun(mode) {
+async function startRun(mode, resume = null) {
   view.reset();
-  run = createRun({ save, mode, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
+  run = createRun({ save, mode, resume, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
   hud.reset(save, run.bestSoFar());
   overShown = false;
   show('game');
@@ -208,7 +215,7 @@ async function onOver() {
 }
 function previewSummary() {
   const st = run.state;
-  const prevBest = st.mode === 'daily' ? save.daily.best : st.easy ? save.bestEasy : save.best;
+  const prevBest = run.bestSoFar();
   return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: false, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, mode: st.mode, easy: st.easy };
 }
 

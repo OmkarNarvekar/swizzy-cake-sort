@@ -5,7 +5,7 @@
  * @typedef {Object} View
  * @property {(container: HTMLElement) => void} init
  * @property {() => void} reset                          clear board + tray for a new run
- * @property {(beat: object) => Promise<void>} beat      animate one beat (place/transfer/complete/clear/toss/wild/egg/letter/fever/smash/swap/tray/state/over)
+ * @property {(beat: object) => Promise<void>} beat      animate one beat (resume/place/transfer/complete/clear/toss/wild/egg/letter/fever/smash/swap/tray/state/over)
  * @property {(beats: object[]) => Promise<void>} play
  * @property {(x:number, y:number) => number|null} trayHit      screen px -> tray slot
  * @property {(src:number|[number,number], canToss?:boolean) => boolean} startDrag   src: tray slot, or a board cell (only good for tossing)

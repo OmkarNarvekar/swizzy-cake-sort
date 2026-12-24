@@ -977,6 +977,18 @@ export class ThreeView {
     await Promise.all(jobs.filter(Boolean));
   }
 
+  /** Back to a board she left: the plates pop up where they were, and the tray slides in. */
+  async on_resume(b) {
+    if (b.fever > 0) this.fever(true);
+    const jobs = b.cells.map((p, i) => {
+      if (!p) return null;
+      const obj = this.boardPlate(p, [i % CONFIG.board.cols, Math.floor(i / CONFIG.board.cols)]);
+      if (this.reduceMotion) return null;
+      return tween({ dur: 0.3, delay: i * 0.02, ease: ease.outBack, onUpdate: (k) => obj.scale.setScalar(Math.max(0.01, k)) });
+    });
+    await Promise.all([...jobs, this.on_tray({ plates: b.tray })]);
+  }
+
   async on_place(b) {
     const obj = this.tray[b.trayIndex];
     this.tray[b.trayIndex] = null;

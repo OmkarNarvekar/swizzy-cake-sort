@@ -11,6 +11,7 @@ export function defaultSave() {
     boosters: { hammer: 1, shuffle: 1, swap: 1, swan: 0, avalanche: 0 },
     best: 0,
     bestEasy: 0,     // easy mode keeps its own best, so it can't overwrite the regular one
+    easyRun: null,   // the easy mode board in progress, as text (see savedRun in game/run.js)
     daily: { date: '', best: 0, claimed: '' },
     book: {},        // flavourId -> times baked, plus special stamps
     muted: false,      // legacy; settings.sfx is the source of truth
@@ -66,7 +67,7 @@ function write(save) {
 
 // Changed in two tabs at once: running totals add up, records keep the higher one, anything else goes to the tab saving now.
 const TOTAL = /^(coins|boosters\.\w+|book\..+|casino\.open|cellar\.bursts|stats\.(runs|cakes|swizzys|coinsEarned|golds|playMs)|history\.[^.]+\.(runs|cakes|swizzys|coins))$/;
-const RECORD = /^(best|bestEasy|stats\.bestCombo|history\.[^.]+\.(best|daily|combo))$/;
+const RECORD = /^(best|bestEasy|stats\.bestCombo|history\.[^.]+\.(best|bestEasy|daily|combo))$/;
 
 /** Three-way merge into `mine`, keeping its nested objects so anything holding one stays up to date. */
 function merge(mine, was, theirs, path) {

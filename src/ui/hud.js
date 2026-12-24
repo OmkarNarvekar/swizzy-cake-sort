@@ -248,6 +248,10 @@ export function createHud(root, { onBooster, onHome, getView }) {
         case 'toss': { const p = view.riverPos(); setTimeout(() => fx('Splash!', p.x, p.y, 'combo', 40, 0.9), 200); break; }
         case 'reload': { const p = view.screenPos(b.at, 1.0); fx(`2nd layer! +${b.coins} 🪙`, p.x, p.y - 20, 'combo', 50, 1.2); break; }
         case 'cherry': if (b.points) { const p = view.screenPos(b.at, 1.0); fx('🍒 POP! +' + b.points, p.x, p.y, 'combo', 50, 1.2); } break;
+        case 'resume':   // an easy board she left earlier
+          lit = b.lit; feverOn = b.fever > 0; renderSign();
+          shownScore = scoreTarget = b.score; score.textContent = b.score.toLocaleString();
+          break;
         case 'state': {
           scoreTarget = b.score;
           setCoins(b.coins);
