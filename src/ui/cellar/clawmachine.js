@@ -1,42 +1,31 @@
 // The Lucky Claw's machine: a small 2D physics toy box on a canvas.
 // Toys are round bodies that rest, get shoved and tumble; the claw hangs from a trolley as a real pendulum.
 // It knows nothing about bets: claw.js decides who wins and calls grab(toy, held).
-import { h } from '../dom.js';
 import { sfx } from '../../core/audio.js';
 import { ease } from '../../core/tween.js';
 import { toyImage } from './art.js';
+import { CONFETTI, INK, clamp, createStage, inCubic, lerp, pill, rays } from './engine.js';
 import { xText } from './kit.js';
 
 // The world is 360 units wide; its height follows the stage.
-const W = 360, R = 27, INK = '#3a2622';
+const W = 360, R = 27;
 const FLOOR = 30, RAIL = 22;               // floor strip and rail heights
 const CHUTE = 88, WALL_R = W - 5;          // the prize chute is on the left, the pit is the rest
 const LEFT = CHUTE + 7, MID = (LEFT + WALL_R) / 2 + 2, SWING = (WALL_R - LEFT) / 2 - 22;
 const GRAVITY = 1500, REST = 30;           // REST: cable length when the claw is up
 const HOLD = 45;                           // hub to toy centre when the claw is closed around it
-const CONFETTI = ['#ff5d9e', '#ffe066', '#2de2e6', '#8fe3c0', '#d3b6ff', '#ffffff'];
-
-const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const inCubic = (k) => k * k * k;
 
 export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
-  const cv = h('canvas', { class: 'cl-canvas', role: 'img', 'aria-label': 'Claw machine full of plush toys', onclick: () => onTap?.() });
-  const x = cv.getContext('2d');
-  let H = 420, px = 1, backdrop = null;                 // world height, canvas pixels per unit, static background
-  let toys = [], bits = [], anims = [], flyer = null, prize = null;
-  let speed = 1, freeze = 0, shake = 0, time = 0, running = false, busy = false, alive = () => false, last = 0;
-  const cam = { z: 1, x: W / 2, y: 200 }, look = { z: 1, x: W / 2, y: 200 };
+  let toys = [], flyer = null, prize = null, H = 420;
+  const S = createStage({
+    W, label: 'Claw machine full of plush toys', reduceMotion, onTap: () => onTap?.(), backdrop: paintBackdrop, step, draw, over: drawFront,
+    resized: (dh) => { H = S.H; for (const q of toys) q.y += dh; },
+  });
+  const { x, run, puff, jolt, slow, focus } = S;
   // tx trolley, len cable, th/om pendulum angle and speed, grip 0 open .. 1 closed on a toy .. 1.6 shut on nothing
   const claw = { tx: MID, vx: 0, len: REST, th: 0, om: 0, damp: 1.8, grip: 0.12, slack: 0, amp: 0, phase: 0, idle: true, toy: null, slide: 0, twist: 0 };
 
-  // ---------- little helpers ----------
-  /** Animates in machine time, so slow motion slows it too. */
-  const run = (dur, fn = () => {}, e = ease.linear) => new Promise((done) => anims.push({ t: 0, dur, fn, e, done }));
   const hub = () => ({ x: claw.tx + Math.sin(claw.th) * claw.len, y: RAIL + Math.cos(claw.th) * claw.len });
-  const puff = (n, at, o = {}) => { for (let i = 0; i < n; i++) { const a = o.up ? -Math.PI * Math.random() : Math.random() * 7, v = (o.v || 90) * (0.4 + Math.random()); bits.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * (o.flat || 1), g: o.g ?? 60, r: (o.r || 5) * (0.6 + Math.random() * 0.8), a: Math.random() * 6, w: (Math.random() - 0.5) * 12, life: 0, max: (o.life || 0.6) * (0.7 + Math.random() * 0.6), kind: o.kind || 'dust', col: o.cols ? o.cols[i % o.cols.length] : '#fff3dc' }); } };
-  const jolt = (n) => { if (!reduceMotion()) shake = Math.max(shake, n); };
-  const slow = (v) => { speed = reduceMotion() ? 1 : v; };
-  const focus = (z, fx = W / 2, fy = H / 2) => { if (reduceMotion()) z = 1; look.z = z; look.x = fx; look.y = fy; };
 
   function add(kind, at) {
     const toy = { kind, id: kind.id, x: at, y: -R - 10, vx: 0, vy: 0, a: (Math.random() - 0.5) * 1.2, w: 0, sq: 0, sv: 0, lean: (Math.random() - 0.5) * 0.24, tag: 1, held: false, onLand: null };
@@ -95,18 +84,9 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
       toy.a += (claw.th * -1.2 + claw.twist - toy.a) * Math.min(1, dt * 14);
     }
   }
-  function step(real) {
-    if (freeze > 0) { freeze -= real; real *= 0.04; }
-    const dt = real * speed;
-    time += dt;
-    for (const a of [...anims]) { a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(a.e(k), k); if (k >= 1) { anims.splice(anims.indexOf(a), 1); a.done(); } }
+  function step(dt, real) {
     for (let i = 0; i < 3; i++) { solve(dt / 3); swing(Math.max(1e-5, dt / 3)); }
-    for (const b of bits) { b.life += dt; b.vy += b.g * dt; b.vx *= 1 - dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt; }
-    bits = bits.filter((b) => b.life < b.max);
-    const f = 1 - Math.exp(-real * 7);
-    cam.z = lerp(cam.z, look.z, f); cam.x = lerp(cam.x, look.x, f); cam.y = lerp(cam.y, look.y, f);
-    shake *= Math.exp(-real * 9);
-    const aim = claw.idle ? aimed() : claw.target;
+    const f = 1 - Math.exp(-real * 7), aim = claw.idle ? aimed() : claw.target;
     for (const q of toys) q.tag = lerp(q.tag, q.held ? 0 : q === aim ? 1.4 : 1, q.held ? f * 3 : f);
   }
 
@@ -123,7 +103,7 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
    * and resolves once the machine is ready for another go.
    */
   async function grab(toy, held, shown) {
-    busy = true; prize = null; claw.idle = false; claw.target = toy;
+    S.busy = true; prize = null; claw.idle = false; claw.target = toy;
     // line up: slide over, open wide, a small hop up before the plunge
     const x0 = claw.tx, g0 = claw.grip;
     claw.damp = 9;
@@ -135,7 +115,7 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
     sfx.play('motor', { dur: 0.45, down: true });
     await run(0.44, (k) => { claw.tx = lerp(claw.tx, toy.x, 0.3); claw.len = lerp(top, bottom() + 4, k); }, inCubic);
     // contact: a beat of stillness, the toy squashes and its neighbours jump
-    freeze = 0.07; jolt(5); sfx.play('thump');
+    S.hitStop(0.07); jolt(5); sfx.play('thump');
     toy.sv = 11; claw.slack = 1;
     puff(12, { x: toy.x, y: H - FLOOR - 3 }, { up: true, v: 130, flat: 0.45 });
     for (const q of toys) if (q !== toy) { const d = q.x - toy.x; if (Math.abs(d) < R * 3.4) { q.vx += Math.sign(d || 1) * 95; q.vy -= 170; q.w += Math.sign(d || 1) * 4; } }
@@ -157,7 +137,7 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
     const follow = (z) => focus(z, claw.tx, hub().y + 20);
     claw.om += Math.random() < 0.5 ? 0.9 : -0.9;
     await run(0.75, (k) => { claw.len = lerp(low, REST, k * h1); follow(1.26); }, ease.inOutSine);
-    // it starts to slide… every time, so nobody knows yet
+    // it starts to slide… every S.time, so nobody knows yet
     slow(0.4); follow(1.42); sfx.play('creak');
     const way = Math.random() < 0.5 ? 1 : -1;
     await run(0.24, (k) => { claw.grip = 1 - 0.3 * k; claw.slide = 9 * k; claw.twist = way * 0.42 * k + Math.sin(k * 25) * 0.05; }, ease.outQuad);
@@ -223,31 +203,12 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
     focus(1); slow(1); claw.target = null;
     const x0 = claw.tx, g0 = claw.grip;
     await run(0.4, (k) => { claw.len = lerp(len, REST, k); claw.tx = lerp(x0, MID, k); claw.grip = lerp(g0, 0.12, k); }, ease.inOutSine);
-    claw.damp = 1.8; claw.phase = 0; claw.amp = 0; claw.idle = true; busy = false;
+    claw.damp = 1.8; claw.phase = 0; claw.amp = 0; claw.idle = true; S.busy = false;
   }
 
   // ---------- drawing ----------
-  function resize() {
-    const w = cv.clientWidth, hh = cv.clientHeight;
-    if (!w || !hh) return;
-    const d = Math.min(2, window.devicePixelRatio || 1), cw = Math.round(w * d), ch = Math.round(hh * d);
-    if (cv.width === cw && cv.height === ch && backdrop) return;
-    cv.width = cw; cv.height = ch; px = cw / W;
-    const was = H; H = ch / px;
-    for (const q of toys) q.y += H - was;
-    look.y = cam.y = H / 2;
-    paintBackdrop();
-  }
-  const pill = (c, cx, cy, text, size, bg, ink) => {
-    c.font = `900 ${size}px ui-rounded, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const w = c.measureText(text).width + size * 0.9, hh = size * 1.4;
-    c.beginPath(); c.roundRect(cx - w / 2, cy - hh / 2, w, hh, hh / 2); c.fillStyle = bg; c.fill(); c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
-    c.fillStyle = ink; c.fillText(text, cx, cy + size * 0.06);
-  };
   /** Everything that never moves: back wall, a heap of toys out of reach, the floor and the chute. */
-  function paintBackdrop() {
-    backdrop = document.createElement('canvas'); backdrop.width = cv.width; backdrop.height = cv.height;
-    const c = backdrop.getContext('2d'); c.scale(px, px);
+  function paintBackdrop(c) {
     let g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3c2468'); g.addColorStop(0.55, '#7a3a93'); g.addColorStop(1, '#c04f92');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
     c.fillStyle = '#ffffff0d'; for (let i = 0; i < 9; i++) for (let j = 0; j < H / 44; j++) { c.beginPath(); c.arc(i * 44 + (j % 2) * 22, j * 44 + 30, 5, 0, 7); c.fill(); }
@@ -271,7 +232,7 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
   function drawToy(q, size = R * 2.24) {
     const im = toyImage(q.id); if (!im.ready) return;
     x.save(); x.translate(q.x, q.y + R * 0.95); x.scale(1 + q.sq * 0.75, 1 - q.sq); x.translate(0, -R * 0.95); x.rotate(q.a);
-    if (q.id === 'swan') { x.shadowColor = '#ffe066'; x.shadowBlur = (10 + Math.sin(time * 5) * 5) * px; }
+    if (q.id === 'swan') { x.shadowColor = '#ffe066'; x.shadowBlur = (10 + Math.sin(S.time * 5) * 5) * S.px; }
     x.drawImage(im.cv, -size / 2, -size * 0.52, size, size * 1.04);
     x.restore();
   }
@@ -303,41 +264,21 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
   }
   function drawRail() {
     x.fillStyle = '#2a1438'; x.fillRect(-20, -40, W + 40, 40 + RAIL - 6); x.fillStyle = '#cdd5e6'; x.fillRect(-20, RAIL - 8, W + 40, 5); x.fillStyle = INK; x.fillRect(-20, RAIL - 3, W + 40, 2);
-    for (let i = 0; i < 15; i++) { const on = (Math.floor(time * (busy ? 12 : 4)) + i) % 3 === 0; x.beginPath(); x.arc(12 + i * 24, 7, 3.6, 0, 7); x.fillStyle = on ? '#ffe066' : '#8a5a2c'; x.fill(); }
+    for (let i = 0; i < 15; i++) { const on = (Math.floor(S.time * (S.busy ? 12 : 4)) + i) % 3 === 0; x.beginPath(); x.arc(12 + i * 24, 7, 3.6, 0, 7); x.fillStyle = on ? '#ffe066' : '#8a5a2c'; x.fill(); }
     x.beginPath(); x.roundRect(claw.tx - 20, RAIL - 13, 40, 15, 5); x.fillStyle = '#ffc93c'; x.fill(); x.strokeStyle = INK; x.lineWidth = 2.4; x.stroke();
     for (const s of [-10, 10]) { x.save(); x.translate(claw.tx + s, RAIL - 6); x.rotate(claw.tx * 0.12); x.beginPath(); x.arc(0, 0, 4, 0, 7); x.fillStyle = '#fff6e8'; x.fill(); x.lineWidth = 1.6; x.stroke(); x.beginPath(); x.moveTo(-3, 0); x.lineTo(3, 0); x.stroke(); x.restore(); }
-  }
-  function drawBits(paper) {
-    for (const b of bits) {
-      if ((b.kind === 'paper') !== paper) continue;
-      const k = 1 - b.life / b.max;
-      x.save(); x.globalAlpha = Math.min(1, k * 1.6); x.translate(b.x, b.y); x.rotate(b.a); x.fillStyle = b.col;
-      if (b.kind === 'paper') { x.scale(1, Math.cos(b.a * 2)); x.fillRect(-b.r, -b.r * 0.6, b.r * 2, b.r * 1.2); }
-      else if (b.kind === 'star') { x.beginPath(); for (let i = 0; i < 8; i++) { const r = (i % 2 ? 0.35 : 1) * b.r * k, a = (i * Math.PI) / 4; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); }
-      else { x.globalAlpha = k * 0.55; x.beginPath(); x.arc(0, 0, b.r * (1.6 - k * 0.6), 0, 7); x.fill(); }
-      x.restore();
-    }
   }
   /** The prize held up to the glass, with rays turning behind it. */
   function drawPrize() {
     const { toy, t, from, out } = prize, a = clamp(t, 0, 1), cx = W / 2, cy = H * 0.46;
     x.fillStyle = `rgba(42,20,56,${0.62 * a})`; x.fillRect(0, 0, W, H);
-    x.save(); x.translate(cx, cy); x.rotate(reduceMotion() ? 0 : time * 0.5); x.globalAlpha = 0.5 * a;
-    for (let i = 0; i < 12; i++) { x.rotate(Math.PI / 6); x.beginPath(); x.moveTo(0, 0); x.lineTo(-34, -H * 0.6); x.lineTo(34, -H * 0.6); x.fillStyle = i % 2 ? '#ffe06666' : '#ff8fb166'; x.fill(); }
-    x.restore();
-    const s = out ? a : t, y = out ? cy : lerp(from.y, cy, t) + Math.sin(time * 5) * 3;
-    x.save(); x.globalAlpha = a; drawToy({ id: toy.id, x: out ? cx : lerp(from.x, cx, t), y, a: Math.sin(time * 4) * 0.1, sq: 0 }, 130 * Math.max(0.05, s));
+    rays(x, cx, cy, H * 0.62, 0.5 * a, reduceMotion() ? 0 : S.time * 0.5);
+    const s = out ? a : t, y = out ? cy : lerp(from.y, cy, t) + Math.sin(S.time * 5) * 3;
+    x.save(); x.globalAlpha = a; drawToy({ id: toy.id, x: out ? cx : lerp(from.x, cx, t), y, a: Math.sin(S.time * 4) * 0.1, sq: 0 }, 130 * Math.max(0.05, s));
     pill(x, cx, cy + 92, xText(toy.kind.x), 34 * Math.max(0.05, s), '#ffe066', INK); x.restore();
   }
   function draw() {
-    resize();
     const aim = claw.idle ? aimed() : null;
-    x.setTransform(px, 0, 0, px, 0, 0);
-    // camera: zoom about a point, never past the edges
-    const z = Math.max(1, cam.z), hw = W / 2 / z, hh = H / 2 / z;
-    const cx = clamp(cam.x, hw, W - hw), cy = clamp(cam.y, hh, H - hh);
-    x.translate(W / 2 + (Math.random() - 0.5) * shake, H / 2 + (Math.random() - 0.5) * shake); x.scale(z, z); x.translate(-cx, -cy);
-    if (backdrop) x.drawImage(backdrop, 0, 0, W, H);
     if (aim) {                             // a soft beam from the claw to the toy it would go for
       const c = hub(), g = x.createLinearGradient(0, c.y + 40, 0, aim.y + R); g.addColorStop(0, '#fff3b800'); g.addColorStop(1, '#fff3b870');
       x.beginPath(); x.moveTo(c.x - 8, c.y + 40); x.lineTo(c.x + 8, c.y + 40); x.lineTo(aim.x + 30, aim.y + R); x.lineTo(aim.x - 30, aim.y + R); x.fillStyle = g; x.fill();
@@ -355,29 +296,20 @@ export function createClawMachine({ reduceMotion = () => false, onTap } = {}) {
     x.fillStyle = '#ff5d9e'; x.beginPath(); x.roundRect(-8, H - 26, CHUTE + 6, 34, 6); x.fill(); x.strokeStyle = INK; x.lineWidth = 2.4; x.stroke();
     x.font = '900 13px ui-rounded, system-ui, sans-serif'; x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PRIZE', CHUTE / 2 - 1, H - 12);
     if (flyer) { const k = flyer.t; drawToy({ id: 'swan', x: flyer.x + k * k * 90 * (flyer.x > W / 2 ? -1 : 1), y: flyer.y - k * (H + 40), a: Math.sin(k * 30) * 0.25, sq: Math.sin(k * 40) * 0.12 }); }
-    drawBits(false);
-    x.setTransform(px, 0, 0, px, 0, 0);
+  }
+  function drawFront() {
     if (prize) drawPrize();
-    drawBits(true);                        // confetti flies in front of the glass
     // glass
     x.fillStyle = '#ffffff0e'; x.beginPath(); x.moveTo(W * 0.62, 0); x.lineTo(W * 0.8, 0); x.lineTo(W * 0.45, H); x.lineTo(W * 0.27, H); x.fill(); x.beginPath(); x.moveTo(W * 0.85, 0); x.lineTo(W * 0.9, 0); x.lineTo(W * 0.55, H); x.lineTo(W * 0.5, H); x.fill();
   }
-  function tick(now) {
-    if (!alive() && !busy) { running = false; return; }
-    step(clamp((now - last) / 1000, 0.001, 0.034)); last = now;
-    if (alive()) draw();
-    requestAnimationFrame(tick);
-  }
-
   return {
-    el: cv, aimed, grab,
+    el: S.el, aimed, grab,
     get toys() { return toys.map((q) => q.kind); },
     has: (id) => toys.some((q) => q.id === id),
     /** Drops a toy in from above. */
     add(kind, at = LEFT + R + Math.random() * (WALL_R - LEFT - 2 * R)) { return add(kind, at); },
     /** Fills the pit, already settled. */
     fill(kinds) { toys = []; kinds.forEach((k, i) => { const q = add(k, LEFT + R + (i * (WALL_R - LEFT - 2 * R)) / (kinds.length - 1)); q.y = H - FLOOR - R; q.a = q.lean; }); },
-    /** Runs while isShown() is true, and always finishes a grab that has started. */
-    start(isShown) { alive = isShown; if (running) return; running = true; last = performance.now(); toyImage.onReady = () => { backdrop = null; }; requestAnimationFrame(tick); },
+    start(isShown) { toyImage.onReady = S.repaint; S.start(isShown); },
   };
 }

@@ -1,5 +1,4 @@
 // Lucky Claw: it swings over the pit, and one tap sends it down for the toy it points at.
-import { h } from '../dom.js';
 import { sfx } from '../../core/audio.js';
 import { btn } from '../casino/kit.js';
 import { CELLAR } from '../../content/cellar.js';
@@ -15,7 +14,7 @@ export function createClaw(ctx) {
     `Now and then a golden swan drops in. She pays ${xText(swan.x)}, the claw keeps hold of her 1 time in 4, and if she slips she flies away.`,
   ] });
   const machine = createClawMachine({ reduceMotion: () => ctx.save().settings.reduceMotion, onTap: () => drop() });
-  t.mid.append(h('div', { class: 'ce-stage cl-stage' }, machine.el));
+  t.mid.append(machine.el);
   const go = btn('', () => drop(), 'cas-main');
   t.actions(go);
   let busy = false;
