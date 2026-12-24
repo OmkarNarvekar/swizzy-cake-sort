@@ -51,10 +51,12 @@ export const CONFIG = {
 
   // Cake transfers: both plates turn until the slice and its gap face each other, the slice jumps across, then both plates whirl.
   spin: {
-    aim: [0.26, 0.44],          // seconds to line up: shortest turn, full turn
-    hop: 0.36, stagger: 0.05,   // seconds in the air per slice, and between slices
+    rush: [0.04, 0.8],          // each jump in a chain is this much quicker, down to this fraction of the times below
+    lift: 0.36, sail: 0.85,     // seconds for a finished cake to rise, and to fly to its swans
+    aim: [0.48, 0.95],          // seconds to line up: shortest turn, full turn
+    hop: 0.58, stagger: 0.09,   // seconds in the air per slice, and between slices
     height: 0.75, stretch: 0.2, // how high slices jump and how much they stretch
-    stiffness: 48, damping: 8.5, // the whirl after landing: how fast it turns, how soon it stops wiggling (lower = bouncier)
+    stiffness: 18, damping: 5.4, // the whirl after landing: how fast it turns, how soon it stops wiggling (lower = bouncier)
   },
 
   // Pop. Single cakes stay calm; the big effects are saved for real combos and SWIZZY.
