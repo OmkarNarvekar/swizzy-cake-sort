@@ -76,7 +76,7 @@ const casino = createCasino(ui, { getSave: () => save, persist, onBack: () => sh
 const cellar = createCellar(ui, { getSave: () => save, persist, onBack: () => show('menu') });
 if (view.trapdoor) {
   view.trapdoor.onOpening = () => menu.el.classList.add('sinking');
-  view.trapdoor.onDrop = () => { if (screen === 'menu') show('cellar'); };
+  view.trapdoor.onDrop = () => { if (screen === 'menu') cellar.dropIn(() => { if (screen === 'menu') show('cellar'); }); };
 }
 const thumbFn = view.outfitThumb ? (who, slot, id, pieces) => view.outfitThumb(who, slot, id, pieces) : null;
 const dress = createDressRoom(ui, {

@@ -195,7 +195,10 @@ Knock three times on the **cake stand** on the title screen (the stand, not the 
 - **Prizes and chances** are all in `content/cellar.js`. Each game gives back about what goes in, and the jar comes on top; `tests/cellar.test.mjs` fails if a change makes a game unfair.
 - **Rules** are in `game/cellar/rules.js`, **screens** in `ui/cellar/*`. It shares the club's purse, chips, SWIZZY letters and Cake Wheel.
 - **Money flow:** `ctx.bet(t)` takes the chip, `ctx.pay(t, bet, x)` books and saves the result at once, and `reveal(text)` shows the coins when the animation lands. Until then the purse display holds them back.
-- **Lucky Claw** runs on its own canvas (`ui/cellar/clawmachine.js`): round-body physics for the toys, a pendulum claw, camera, slow motion and particles. `claw.js` decides the result and calls `machine.grab(toy, held, shown)`. The wobble near the top happens on wins and losses alike, so it never gives the result away.
+- **Every game draws on one canvas** through `ui/cellar/engine.js` (`createStage`): it owns the clock (`run`, `slow`, `hitStop`), the camera (`focus`, `jolt`), particles (`puff`, `confetti`, `ring`), slam-in text (`shout`) and invisible tap buttons (`area`). Worlds are 360 units wide. Reduced motion turns off zoom, shake and slow motion there, once for all games. `ui/cellar/puppets.js` draws posable canvas versions of Oreo and Pixie.
+- **Results first, show second:** a game books the result with `ctx.pay`, plays its animation, then calls `r.reveal(text)`, which also sends coins flying to the purse. The suspense before a result must look the same for a win and a loss, so it never gives the result away.
+- **Lucky Claw** adds round-body physics and a pendulum claw (`clawmachine.js`); `claw.js` decides the result and calls `machine.grab(toy, held, shown)`.
+- **The jar and the way in:** `jar.js` has the lobby's jar of real coins and the full-screen burst; `fall.js` is the tunnel after the trapdoor (a tap skips it, and reduced motion leaves it out).
 - **To add a game:** rules and prizes as above, a `create<Game>(ctx)` screen built on `createGame` in `ui/cellar/kit.js`, an entry in `GAMES` in `ui/cellar/index.js`, and the file in `sw.js`.
 
 ### Shop and dressing room

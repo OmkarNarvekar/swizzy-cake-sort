@@ -1,5 +1,6 @@
 // Hand-drawn pieces for the Crumb Cellar (inline SVG, same inky style as icons.js).
 import { h } from '../dom.js';
+import { icon } from '../icons.js';
 
 const INK = '#3a2622';
 const svg = (box, inner, cls) => { const s = h('span', { class: 'ce-svg ' + cls }); s.innerHTML = `<svg viewBox="${box}"><g stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`; return s; };
@@ -36,3 +37,14 @@ export function toyImage(id) {
   return bmp;
 }
 toyImage.onReady = null;
+
+/** One of the game's icons as an image for canvases: { im, ready }. */
+const pictures = {};
+export function iconImage(name) {
+  if (pictures[name]) return pictures[name];
+  const p = (pictures[name] = { im: new Image(), ready: false });
+  p.im.onload = () => { p.ready = true; };
+  const el = icon(name).querySelector('svg').cloneNode(true); el.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); el.setAttribute('width', '200'); el.setAttribute('height', '200');
+  p.im.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(el));
+  return p;
+}

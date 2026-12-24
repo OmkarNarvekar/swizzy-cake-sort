@@ -25,6 +25,14 @@ function shaftTexture() {
   return tex;
 }
 
+/** Bright at the bottom, gone at the top. */
+function beamTexture() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+  const x = c.getContext('2d'), g = x.createLinearGradient(0, 64, 0, 0);
+  g.addColorStop(0, '#ffb8d8'); g.addColorStop(0.35, '#a03c70'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 4, 64);
+  return new THREE.CanvasTexture(c);
+}
+
 /**
  * view: the ThreeView. parts: () => the objects standing on the lid right now (the cake changes when it is blown up).
  * onOpening fires when the lid gives way, onDrop once the camera is inside.
@@ -33,11 +41,17 @@ export function createTrapdoor(view, group, parts) {
   const lid = new THREE.Group(); lid.position.z = HINGE_Z;
   const hole = new THREE.Mesh(new THREE.CircleGeometry(R, 48), new THREE.MeshBasicMaterial({ map: shaftTexture(), fog: false }));
   hole.rotation.x = -Math.PI / 2; hole.position.y = 0.02; hole.visible = false;
-  group.add(lid, hole);
+  // light from below: a soft column that brightens as the lid lifts
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.55, R * 0.9, 3.4, 40, 1, true), new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+  beam.position.y = 1.72; beam.visible = false;
+  group.add(lid, hole, beam);
+  const wp = (x, y, z) => group.localToWorld(new THREE.Vector3(x, y, z));
+  /** Dust and sparkles squeeze out all round the rim. */
+  const leak = (n, power) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, p = wp(Math.cos(a) * R, 0.12, Math.sin(a) * R); view.particles.spawn(p, { kind: 'crumb', count: n, speed: 1.4 * power, up: 1.1 * power, colors: [0xf3e2c4, 0xe6cfb3, 0xffffff] }); view.particles.spawn(p, { kind: 'sparkle', count: n, speed: 1.2 * power, up: 2.2 * power, emissive: true, colors: [0xffe066, 0xff8fb1, 0xffffff] }); } };
 
   let knocks = 0, turn = 0, busy = false;   // turn: bumping it cancels whatever is still animating
-  const restore = () => { lid.rotation.x = 0; lid.updateMatrixWorld(true); for (const o of [...lid.children]) group.attach(o); hole.visible = false; };
-  const tilt = (angle, dur, e) => { const mine = turn, a0 = lid.rotation.x; return tween({ dur, ease: e, onUpdate: (k) => { if (mine === turn) lid.rotation.x = a0 + (angle - a0) * k; } }); };
+  const restore = () => { lid.rotation.x = 0; lid.position.y = 0; beam.visible = false; beam.material.opacity = 0; lid.updateMatrixWorld(true); for (const o of [...lid.children]) group.attach(o); hole.visible = false; };
+  const tilt = (angle, dur, e) => { const mine = turn, a0 = lid.rotation.x; return tween({ dur, ease: e, onUpdate: (k) => { if (mine !== turn) return; lid.rotation.x = a0 + (angle - a0) * k; beam.visible = lid.children.length > 0; beam.material.opacity = Math.min(0.3, Math.max(0, -lid.rotation.x) * 1.6); } }); };
 
   const door = {
     onOpening: null, onDrop: null,
@@ -50,6 +64,7 @@ export function createTrapdoor(view, group, parts) {
       if (!knocks++) { for (const o of parts()) lid.attach(o); hole.visible = true; }
       sfx.play('knock');
       if (knocks >= KNOCKS) return open(mine);
+      leak(knocks, 0.6 + knocks * 0.35);
       await tilt(-PEEK[knocks], 0.28, ease.outBack);
       await tween({ dur: FORGET });
       if (mine !== turn) return;
@@ -61,7 +76,11 @@ export function createTrapdoor(view, group, parts) {
   async function open(mine) {
     busy = true;
     door.onOpening?.();
-    sfx.play('creak');
+    sfx.play('creak'); leak(4, 1.7);
+    // it rattles against the hinge, then gives
+    if (!view.reduceMotion) for (let i = 0; i < 3; i++) await tilt(-(0.1 + (i % 2) * 0.13 + i * 0.05), 0.09, ease.outQuad);
+    if (mine !== turn) return;
+    sfx.play('boom'); leak(6, 2.4);
     await tilt(-OPEN, 0.9, ease.outBounce);
     if (mine !== turn) return;
     sfx.play('whee');

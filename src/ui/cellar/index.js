@@ -1,7 +1,6 @@
 // The Crumb Cellar: the secret room under the title cake, and the glue between its quick games and the purse.
 import { h, createSign, coinIco, toast } from '../dom.js';
 import { icon } from '../icons.js';
-import { modal } from '../panels.js';
 import { sfx } from '../../core/audio.js';
 import { createRng } from '../../core/rng.js';
 import { CASINO } from '../../content/casino.js';
@@ -10,11 +9,13 @@ import { feedJar } from '../../game/cellar/rules.js';
 import { settle, stake, tipIfBroke, wheelReady } from '../../game/casino/wallet.js';
 import { cat, fmt, rain } from '../casino/kit.js';
 import { openCakeWheel } from '../casino/wheel.js';
-import { cherryEl, clocheEl, jarEl, toyEl } from './art.js';
+import { cherryEl, clocheEl, toyEl } from './art.js';
 import { createBoxes } from './boxes.js';
 import { createClaw } from './claw.js';
 import { createDrop } from './drop.js';
+import { fallShow } from './fall.js';
 import { createGuess } from './guess.js';
+import { burstShow, createJar } from './jar.js';
 import { createScratch } from './scratch.js';
 import { createTiptoe } from './tiptoe.js';
 import { createTower } from './tower.js';
@@ -36,6 +37,7 @@ export function createCellar(root, { getSave, persist, onBack }) {
   // Results are booked at once but shown when the animation lands: these are the coins still "in the air".
   let coinsHeld = 0, jarShown = null;
 
+  const calm = () => getSave().settings.reduceMotion;
   const ctx = {
     root, rng: createRng(), tables: [], chip: 100, backLabel: 'Back to the cellar',
     save: getSave, persist,
@@ -60,7 +62,9 @@ export function createCellar(root, { getSave, persist, onBack }) {
         if (owner !== s) return;                       // progress was reset meanwhile
         coinsHeld -= held; if (burst) jarShown = null;
         while (ctx.chip > ctx.purse() && ctx.chip > CASINO.chips[0]) ctx.chip = CASINO.chips[CASINO.chips.indexOf(ctx.chip) - 1];
+        const had = ctx.purse() - held;
         ctx.refresh();
+        if (r.returned && t.shown) payOut(t, had, r.net > 0 ? Math.min(14, 5 + Math.round(returned / bet)) : 3);
         t.say(text, r.net > 0 ? 'win' : '');
         if (r.letter >= 0) t.sign.set(WORD.split('').map((_, i) => i < s.casino.letters), r.letter);
         t.pill.classList.remove('bump'); void t.pill.offsetWidth; t.pill.classList.add('bump');
@@ -80,33 +84,48 @@ export function createCellar(root, { getSave, persist, onBack }) {
     leave: () => enter('lobby'),
   };
 
+  /** Coins hop out of the game and into the purse, which counts up as they land. */
+  function payOut(t, from, n) {
+    const chip = t.el.querySelector('.cas-top .coins'), num = chip.lastElementChild, stage = t.el.querySelector('.ce-stage');
+    if (calm() || !chip.animate) return;
+    const a = stage.getBoundingClientRect(), b = chip.getBoundingClientRect(), box = t.el.getBoundingClientRect(), mine = (t.payRun = (t.payRun || 0) + 1);
+    const x1 = b.left + 16 - box.left, y1 = b.top + b.height / 2 - box.top;
+    for (let i = 0; i < n; i++) {
+      const c = h('div', { class: 'flycoin' }, coinIco()), x0 = a.left + a.width * (0.35 + Math.random() * 0.3) - box.left, y0 = a.top + a.height * (0.45 + Math.random() * 0.25) - box.top, mx = x0 + (Math.random() - 0.5) * 150, my = y0 + 10 + Math.random() * 50;
+      t.el.append(c);
+      const at = (x, y, s) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s})`;
+      c.animate([{ transform: at(x0, y0, 0.2), easing: 'cubic-bezier(.2,.8,.4,1)' }, { transform: at(mx, my, 1.25), offset: 0.4, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: at(x1, y1, 0.7) }], { duration: 620, delay: i * 45, fill: 'both' })
+        .onfinish = () => { c.remove(); if (t.payRun !== mine) return; chip.animate([{ transform: 'scale(1.16)' }, { transform: 'none' }], 130); num.textContent = fmt(i === n - 1 ? ctx.purse() : Math.round(from + ((ctx.purse() - from) * (i + 1)) / n)); if (i % 2 === 0) sfx.play('coin'); };
+    }
+    num.textContent = fmt(from);
+  }
+  let closeBurst = null;
   function jarBurst(n) {
     if (!visible) { toast(root, `The jackpot jar burst: +${fmt(n)} 🪙`); return; }
-    sfx.play('smash'); sfx.play('win', { big: true });
-    if (!getSave().settings.reduceMotion) rain(root, 40);
-    const close = modal(root, h('div', { class: 'panel jar-panel' }, h('h2', {}, 'The jar burst!'), jarEl(1), h('div', { class: 'big' }, '+' + n.toLocaleString('en-US')),
-      h('div', { class: 'note' }, 'Every coin in the jackpot jar is yours.'),
-      h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => { sfx.play('button'); close(); if (visible && wheelReady(getSave())) openCakeWheel(ctx); } }, 'Scoop it up'))), () => {});
+    closeBurst = burstShow(root, n, calm, () => { closeBurst = null; if (visible && wheelReady(getSave())) openCakeWheel(ctx); });
   }
 
   // ---------- lobby ----------
-  const sign = createSign(), coins = h('span'), jarTotal = h('b'), jarPic = h('div', { class: 'jar-pic' }), subs = {};
+  const sign = createSign(), coins = h('span'), jarTotal = h('b'), subs = {};
+  const jar = createJar({ reduceMotion: calm });
   const tile = (id) => h('button', { class: 'club-tile g-' + id, onclick: () => { sfx.play('button'); enter(id); } },
     h('div', { class: 'club-art' }, GAMES[id].art()), h('b', {}, GAMES[id].name), (subs[id] = h('small', {}, GAMES[id].sub)));
-  const lobby = h('div', { class: 'screen cas cellar', style: 'display:none' },
+  const lights = h('div', { class: 'ce-lights', 'aria-hidden': 'true' }, ...Array.from({ length: 11 }, (_, i) => h('i', { style: `--i:${i}` })));
+  const lobby = h('div', { class: 'screen cas cellar ce-lobby', style: 'display:none' },
     h('div', { class: 'cas-top' },
       h('button', { class: 'icon-btn', 'aria-label': 'Climb back up', onclick: () => { sfx.play('button'); onBack(); } }, icon('back', 26)),
       sign.el, h('div', { class: 'coins' }, coinIco(), coins)),
     h('div', { class: 'cellar-head' }, h('h2', {}, 'The Crumb Cellar')),
-    h('div', { class: 'jar-row' }, jarPic, h('div', {}, h('small', {}, 'Jackpot jar'), jarTotal, h('small', {}, 'Every play fills it. Any play can burst it.'))),
+    h('div', { class: 'jar-row' }, lights, jar.el, h('div', {}, h('small', {}, 'Jackpot jar'), jarTotal, h('small', {}, 'Every play fills it. Any play can burst it.'))),
     h('div', { class: 'cas-mid' }, h('div', { class: 'club-grid' }, ...Object.keys(GAMES).map(tile))));
+  lobby.querySelectorAll('.club-tile').forEach((b, i) => b.style.setProperty('--i', i));
   root.append(lobby);
   function paintLobby() {
-    const s = getSave(), jar = ctx.jar();
+    const s = getSave(), total = ctx.jar();
     coins.textContent = fmt(ctx.purse());
     sign.set(WORD.split('').map((_, i) => i < s.casino.letters));
-    jarTotal.replaceChildren(jar.toLocaleString('en-US'), coinIco());
-    jarPic.replaceChildren(jarEl(jar / 8000));
+    jarTotal.replaceChildren(total.toLocaleString('en-US'), coinIco());
+    jar.fill(total / 9000);
     for (const id in subs) subs[id].textContent = tables[id]?.waiting?.() ? 'Your round is waiting' : GAMES[id].sub;
   }
 
@@ -128,11 +147,18 @@ export function createCellar(root, { getSave, persist, onBack }) {
       while (ctx.chip > ctx.purse() && ctx.chip > CASINO.chips[0]) ctx.chip = CASINO.chips[CASINO.chips.indexOf(ctx.chip) - 1];
     }
     const cur = visible && room !== 'lobby' ? table(room) : null;
+    lobby.classList.toggle('calm', !!calm());
     lobby.style.display = visible && !cur ? '' : 'none';
     for (const k in tables) tables[k].el.style.display = tables[k] === cur ? '' : 'none';
     ctx.tables.forEach((t) => { t.shown = !!cur && t.el === cur.el; });
     if (visible) ctx.refresh();
+    if (visible && !cur) jar.start(() => visible && room === 'lobby');
     if (visible && !cur && wheelReady(getSave())) setTimeout(() => { if (visible) openCakeWheel(ctx); }, 500);
   }
-  return { el: lobby, show(v) { if (!v && !visible) return; visible = v; enter('lobby'); } };
+  return {
+    el: lobby,
+    show(v) { if (!v && !visible) return; visible = v; if (!v) closeBurst?.(); closeBurst = null; enter('lobby'); },
+    /** Comes in through the trapdoor: down the tunnel first, unless motion is reduced. */
+    dropIn(show) { if (calm()) show(); else fallShow(root, show); },
+  };
 }
