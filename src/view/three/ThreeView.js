@@ -1197,7 +1197,7 @@ export class ThreeView {
     if (!src || !dst) return;
     const T = CONFIG.spin, calm = this.reduceMotion;
     this.chain = (this.chain || 0) + 1;
-    const speed = Math.max(0.6, 1 - (this.chain - 1) * 0.06);
+    const speed = Math.max(T.rush[1], 1 - (this.chain - 1) * T.rush[0]);
     const way = (b.to[0] - b.from[0] || b.to[1] - b.from[1]) > 0 ? -1 : 1;   // roll in the direction of travel
     const over = b.over ? this.plateAt(b.over) : null;
     const srcHold = src.userData.holder, dstHold = dst.userData.holder;
@@ -1317,8 +1317,8 @@ export class ThreeView {
       if (b.finale) { this.punch = J.punch[1]; slowMo(...J.slow); }
     }
     const y0 = obj.position.y;
-    to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, 0.22, ease.outBack);
-    await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; } });
+    to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, CONFIG.spin.lift, ease.outBack);
+    await tween({ dur: CONFIG.spin.lift, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; } });
     const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
     const grow = Math.min(1, (heat - 1) / 6);
     this.particles.spawn(at, { count: Math.min(J.burst[2], J.burst[0] + J.burst[1] * (heat - 1)), colors: [fl.frosting, fl.sponge, 0xff5d8f, 0x4cc9f0, 0xffd166], speed: 3.2 + grow * 1.6, up: 3.6 + grow, size: 1 + grow * 0.6 });
@@ -1350,9 +1350,9 @@ export class ThreeView {
     lead.position.z = zl; mate.position.z = zm;
     const from = obj.position.clone();
     const seatWorld = new THREE.Vector3(tx - 0.08, GROUND_Y + 0.42 * 0.8, zl);
-    tween({ dur: 0.6, ease: ease.outCubic, onUpdate: (k) => { lead.position.x = lerp(-9, tx, k); mate.position.x = lerp(-9.6, tx - 0.55, k); } });
+    tween({ dur: CONFIG.spin.sail, ease: ease.outCubic, onUpdate: (k) => { lead.position.x = lerp(-9, tx, k); mate.position.x = lerp(-9.6, tx - 0.55, k); } });
     tween({
-      dur: 0.6, ease: ease.inOutSine,
+      dur: CONFIG.spin.sail, ease: ease.inOutSine,
       onUpdate: (k) => { obj.position.lerpVectors(from, seatWorld, k); obj.position.y += Math.sin(Math.PI * k) * 1.4; obj.scale.setScalar(lerp(1.22, 0.58, k)); },
     }).then(async () => {
       lead.userData.seat.attach(obj);

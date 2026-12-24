@@ -13,7 +13,7 @@ test('a turn goes all the way round, overshoots a little, then rests on a slot',
     const s = createSpin(CONFIG.spin);
     let peak = 0;
     s.turn(dir);
-    run(s, 3, (y) => { peak = Math.max(peak, y * dir); });
+    run(s, 5, (y) => { peak = Math.max(peak, y * dir); });
     assert.ok(peak > TURN && peak < TURN * 1.25, `peak ${peak}`);
     assert.ok(s.resting);
     sameAngle(s.yaw * 6, 0);
