@@ -1,25 +1,24 @@
 // The letter on the start screen: a sealed envelope that opens into a note with a present inside.
 import { h, coinIco, catFace } from './dom.js';
+import { boosterIcon } from './icons.js';
 import { sfx } from '../core/audio.js';
 import { rain } from './casino/kit.js';
 
-/** onCollect() pays and returns the coins added. Returns { close } for when another tab collects first. */
-export function openLetter(root, { coins, reduceMotion, onCollect, onClose }) {
+/** gift: see game/gifts.js. onCollect() pays it and returns whether it did. Returns { close } for when another tab collects first. */
+export function openLetter(root, { gift, reduceMotion, onCollect, onClose }) {
   let done = false;
-  const amount = coins.toLocaleString('en-US');
   const cat = (who, name) => h('img', { src: catFace(who), alt: name });
   const collect = h('button', { class: 'btn', onclick: () => {
     if (done) return;
-    const got = onCollect();
-    if (got) { sfx.play('win', { big: true }); if (!reduceMotion) rain(root, 30); }
+    if (onCollect()) { sfx.play('win', { big: true }); if (!reduceMotion) rain(root, 30); }
     close();
   } }, 'Collect ', coinIco());
   const paper = h('div', { class: 'lt-paper' },
     h('h2', {}, 'Dear Baker,'),
-    h('p', {}, 'We heard some gold may have gone missing from the bakery. We looked under every cake and behind both swans.'),
-    h('p', {}, 'We’ve fixed the hole in the purse. To make up for anything you lost, here’s a present from us:'),
-    h('div', { class: 'lt-gold' }, coinIco(), ' ' + amount + ' gold'),
-    h('p', {}, 'Sorry about that, and happy baking!'),
+    ...gift.text.map((t) => h('p', {}, t)),
+    h('div', { class: 'lt-gold' }, coinIco(), ' ' + gift.coins.toLocaleString('en-US') + ' gold',
+      gift.boosters && h('div', { class: 'lt-boost' }, ...['hammer', 'shuffle', 'swap', 'swan', 'avalanche'].map((id) => boosterIcon(id, 34)), h('div', {}, '+' + gift.boosters + ' of every booster'))),
+    h('p', {}, gift.bye),
     h('div', { class: 'lt-sign' }, cat('oreo', 'Oreo'), h('span', {}, 'Love, Oreo & Pixie'), cat('pixie', 'Pixie')),
     collect);
   const envelope = h('button', { class: 'lt-env', 'aria-label': 'Open the letter', onclick: open },
