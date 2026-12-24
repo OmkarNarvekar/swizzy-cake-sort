@@ -48,7 +48,7 @@ applyCosmetics();
 
 let run = null;
 let busy = false;
-let dragging = null;
+let dragging = null;     // the plate under her finger: a tray slot, or a board cell [c, r] (easy mode, to toss it)
 let armed = null;        // booster waiting for a tap: { id, first? }
 let screen = 'menu';
 const FLAT = ['casino', 'settings', 'cellar']; // screens that cover the 3D stage
@@ -221,7 +221,7 @@ function endRun(finish) {
 
 // ---------------- boosters ----------------
 async function boosterTap(id) {
-  if (!run || busy || run.state.over) return;
+  if (!run || busy || dragging != null || run.state.over) return;
   sfx.unlock();
   if (armed?.id === id) { armed = null; hud.disarm(); view.highlight(null); return; }
   if (!(save.boosters[id] > 0)) {
@@ -268,9 +268,10 @@ attachInput(stage, {
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
-    if (i != null && view.startDrag(i)) { dragging = i; view.dragTo(x, y); return; }
+    if (i != null && view.startDrag(i, run.state.easy)) { dragging = i; view.dragTo(x, y); return; }
     if (view.poke(x, y)) { petCat(view.lastPet); return; }
     const cell = view.pickCell(x, y);
+    if (cell && run.state.easy && !busy && view.startDrag(cell, true)) { dragging = cell; return; }
     const tw = cell && view.twistAt(cell);
     if (tw) { hud.tip(tw); sfx.play('tick'); }
     if (tw === 'nap' && !busy) { const beats = run.tapTile(...cell); if (beats) play(beats); }
@@ -278,15 +279,19 @@ attachInput(stage, {
   move(x, y) {
     view.setPointer(x, y);
     if (screen === 'dress' && dressPtr) { if (Math.abs(x - dressPtr.x0) > 8) dressPtr.moved = true; if (dressPtr.moved) view.spinDress(x - dressPtr.x); dressPtr.x = x; return; }
-    if (dragging != null) view.dragTo(x, y);
+    if (dragging == null) return;
+    view.dragTo(x, y);
+    const over = view.overRiver();
+    hud.tossHint(over || Array.isArray(dragging) ? view.riverPos() : null, over);
   },
   up() {
     if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved) { view.poke(d.x0, d.y0); petCat(view.lastPet); } return; }
     if (dragging == null) return;
-    const i = dragging; dragging = null;
-    const cell = view.endDrag();
-    const beats = cell && run ? run.tryPlace(i, cell[0], cell[1]) : null;
-    if (beats) play(beats); else view.dropBack(i);
+    const src = dragging; dragging = null;
+    hud.tossHint(null);
+    const toss = view.overRiver(), cell = view.endDrag();
+    const beats = !run ? null : toss ? run.toss(src) : cell ? run.tryPlace(src, cell[0], cell[1]) : null;
+    if (beats) play(beats); else view.dropBack(src);
   },
 });
 

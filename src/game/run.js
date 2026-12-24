@@ -362,6 +362,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       for (const b of happy) if (b.coinBoost) st.coinBoost += b.coinBoost;
       const out = [refill(), ...happy];
       if (season === 'birthday') out.push({ type: 'season', id: 'birthday' });
+      if (easy) introduce('toss', out);
       out.push(snapshot());
       return out;
     },
@@ -395,6 +396,17 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
       settle(beats);
       if (wasFever && st.fever === 0 && !beats.some((b) => b.type === 'fever')) beats.push({ type: 'fever', on: false });
       return afterMove(beats, true);
+    },
+
+    /** Easy mode: throw any plate into the river. src: a tray slot, or a board cell [c, r]. Free, and not counted as a move. */
+    toss(src) {
+      if (!easy || st.over) return null;
+      const onBoard = Array.isArray(src);
+      const plate = onBoard ? board.get(...src) : tray[src];
+      if (!plate) return null;
+      if (onBoard) board.set(...src, null); else tray[src] = null;
+      st.combo = 0;
+      return afterMove([{ type: 'toss', src: onBoard ? [...src] : src, plateId: plate.id }], false);
     },
 
     buyBooster(kind) {

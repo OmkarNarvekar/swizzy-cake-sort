@@ -208,6 +208,10 @@ export class ThreeView {
       rp.position.set(-10 + i * 2.4, GROUND_Y + 0.02, STREAM_Z + (i % 3 - 1) * 0.4);
       s.add(rp); this.ripples.push(rp); this.outdoor.push(rp);
     }
+    // lights up while a plate can be tossed in
+    const glow = (this.riverGlow = new THREE.Mesh(new THREE.PlaneGeometry(40, 1.5), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })));
+    glow.rotation.x = -Math.PI / 2; glow.position.set(0, GROUND_Y + 0.025, STREAM_Z); glow.visible = false;
+    s.add(glow);
     // reeds
     for (let i = 0; i < 8; i++) {
       const reed = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.5, 2, 6), M.mat(0x7cc47f));
@@ -896,29 +900,37 @@ export class ThreeView {
   }
 
   // ---------------- drag ----------------
-  startDrag(i) {
-    const obj = this.tray[i]; if (!obj) return false;
-    this.drag = { i, obj, target: obj.position.clone(), cell: null };
+  /** src: a tray slot, or a board cell [c, r]. Board plates can only be tossed, never moved to another cell. */
+  startDrag(src, canToss = false) {
+    const obj = this.heldPlate(src); if (!obj) return false;
+    this.drag = { src, obj, target: obj.position.clone(), cell: null, canToss, river: false };
+    if (Array.isArray(src)) this.drag.target.y = 0.35;
     to(obj.scale, { x: 1.12, y: 1.12, z: 1.12 }, 0.16, ease.outBack);
     sfx.play('hop', { i: 2 });
     return true;
   }
+  heldPlate(src) { return Array.isArray(src) ? this.plateAt(src) : this.tray[src]; }
+  overRiver() { return !!this.drag?.river; }
+  riverPos() { return this.screenOf(new THREE.Vector3(0, GROUND_Y, STREAM_Z)); }
   dragTo(x, y) {
     if (!this.drag) return;
     const p = this.rayToPlane(x, y, 0.55); if (!p) return;
     // lift the plate a bit above the finger so it stays visible
     p.z -= 0.95;
     this.drag.target.copy(p);
+    this.drag.river = this.drag.canToss && p.z < -BD / 2 - 0.35;
+    if (Array.isArray(this.drag.src)) return;
     const cell = this.cellAtWorld(p, 0.75);
     const free = cell && !this.hasPlate(cell) && !this.hasTile(cell);
     this.drag.cell = free ? cell : null;
     this.highlight(cell, free ? 'ok' : 'bad');
   }
   /** Returns the cell under the dragged plate (or null). */
-  endDrag() { const c = this.drag?.cell ?? null; this.highlight(null); return c; }
-  dropBack(i) {
-    const obj = this.tray[i]; this.drag = null; if (!obj) return;
-    const from = obj.position.clone(), dest = trayPos(i);
+  endDrag() { const c = this.drag?.cell ?? null; if (this.drag) this.drag.canToss = false; this.highlight(null); return c; }
+  dropBack(src) {
+    const obj = this.heldPlate(src); this.drag = null; if (!obj) return;
+    const from = obj.position.clone(), dest = Array.isArray(src) ? cellPos(...src) : trayPos(src);
+    to(obj.rotation, { z: 0 }, 0.2);
     tween({ dur: 0.32, ease: ease.outBack, onUpdate: (k) => { obj.position.lerpVectors(from, dest, k); } });
     to(obj.scale, { x: 1, y: 1, z: 1 }, 0.25, ease.outBack);
   }
@@ -1558,6 +1570,38 @@ export class ThreeView {
     this.scene.remove(obj);
   }
 
+  /** A plate dropped in the river, like in the ad: it tips in, splashes, wobbles and sinks while the cats look on. */
+  async on_toss(b) {
+    const obj = this.heldPlate(b.src);
+    if (this.drag?.obj === obj) this.drag = null;
+    if (!obj) return;
+    if (Array.isArray(b.src)) { this.plates.delete(b.plateId); this.cellMap.delete(key(b.src)); } else this.tray[b.src] = null;
+    const calm = this.reduceMotion, from = obj.position.clone();
+    const land = new THREE.Vector3(THREE.MathUtils.clamp(from.x, -2.6, 2.6), -0.1, STREAM_Z);
+    this.cats.forEach((c) => this.lookAtPoint(c, land));
+    await tween({ dur: 0.2, ease: ease.inQuad, onUpdate: (k) => { obj.position.lerpVectors(from, land, k); obj.rotation.x = k * 0.5; } });
+    sfx.play('splash');
+    this.particles.spawn(land.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: calm ? 12 : 46, colors: [0xffffff, 0x9fe3ff, 0x3cbbe8], speed: 3.6, up: 5, size: 1.4 });
+    for (let i = 0; i < 2; i++) this.ripple(land, i * 0.18);
+    this.cats.forEach((c) => { c.userData.gasp = 1.6; });
+    // the sinking plays on by itself, so she can carry on
+    tween({ dur: 0.7, onUpdate: (k) => {
+      obj.position.y = land.y - 0.5 * k;
+      obj.scale.setScalar(Math.max(0.01, 1 - k));
+      obj.rotation.z = calm ? 0 : Math.sin(k * 9) * 0.25;
+    } }).then(() => { this.scene.remove(obj); sfx.play('bubble'); });
+    wait(0.45).then(() => sfx.play('honk'));
+    await wait(0.15);
+  }
+  /** A white ring spreading on the water. */
+  ripple(pos, delay = 0) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, GROUND_Y + 0.03, pos.z);
+    this.scene.add(ring);
+    tween({ dur: 0.7, delay, ease: ease.outCubic, onUpdate: (k) => { ring.scale.setScalar(0.6 + k); ring.material.opacity = 0.9 * (1 - k); } })
+      .then(() => { this.scene.remove(ring); ring.geometry.dispose(); ring.material.dispose(); });
+  }
+
   async on_swap(b) {
     const A = this.plateAt(b.a), B = this.plateAt(b.b);
     const ka = key(b.a), kb = key(b.b);
@@ -1720,7 +1764,7 @@ export class ThreeView {
   /** "So close": plates one slice from done give a little wiggle, sooner while she holds a plate that would finish one. */
   updateNudges(dt) {
     if (this.reduceMotion || this.beating || this.mode !== 'game' || !this.near.length) return;
-    const plates = this.near.map((at) => this.plateAt(at)).filter(Boolean);
+    const plates = this.near.map((at) => this.plateAt(at)).filter((o) => o && o !== this.drag?.obj);
     const flav = (o) => o.userData.slices.values().next().value?.userData.slice.f;
     const held = this.drag && [...this.drag.obj.userData.slices.values()].map((sl) => sl.userData.slice.f);
     const wanted = held ? plates.filter((o) => held.includes(flav(o))) : [];
@@ -1741,7 +1785,8 @@ export class ThreeView {
       u.t += dt;
       if (u.act) continue;   // a behaviour act owns the whole pose
       const { rig, head, tailPivot, eyes, ears } = u;
-      const mood = u.mood;
+      u.gasp = Math.max(0, (u.gasp || 0) - dt);   // a plate just went into the river
+      const mood = u.gasp ? 'worried' : u.mood;
       // breathing
       if (!u.busy) rig.scale.y += ((1 + Math.sin(u.t * 2.2) * 0.025) - rig.scale.y) * Math.min(1, dt * 10);
       // tail
@@ -1833,6 +1878,10 @@ export class ThreeView {
       o.position.lerp(this.drag.target, 1 - Math.exp(-real * 28));
       o.rotation.z = THREE.MathUtils.clamp((this.drag.target.x - o.position.x) * 0.4, -0.25, 0.25);
     }
+    const lit = this.drag?.canToss ? (this.drag.river ? 0.6 : 0.2 + (this.reduceMotion ? 0 : Math.sin(t * 5) * 0.08)) : 0;
+    const glow = this.riverGlow.material;
+    glow.opacity += (lit - glow.opacity) * Math.min(1, real * 12);
+    this.riverGlow.visible = glow.opacity > 0.01;
     this.particles.update(dt);
     this.updateNudges(dt);
     if (this.feverK !== +this.feverOn || this.feverOn) {

@@ -25,6 +25,7 @@ test('easy mode: only cakes and SWIZZY letters, however long the run', () => {
     const run = createRun({ save, seed });
     playRun(run, (beats) => {
       for (const b of beats) {
+        if (b.type === 'twist' && b.kind === 'toss') continue;   // the river tip, not a puzzle twist
         assert.ok(!['twist', 'tile', 'rush', 'cherry', 'unwrap', 'reload', 'wild'].includes(b.type), 'saw ' + b.type);
         if (b.type === 'letter') letters++;
         if (b.type !== 'tray') continue;
@@ -76,4 +77,42 @@ test('easy mode swaps out diary goals it cannot finish, and gives them back with
   diary(save);
   assert.equal(d.daily[0].stat, swapped);
   assert.equal(d.daily[0].prog, 1);
+});
+
+test('easy mode: any plate can be tossed into the river, free and without using a move', () => {
+  const save = defaultSave(); save.settings.easy = true;
+  const run = createRun({ save, seed: 3 });
+  run.start();
+  assert.ok(run.tryPlace(0, 1, 1));
+  const [c, r] = [1, 1], onBoard = run.board.get(c, r);
+  const { placements, score } = run.state, coins = save.coins;
+  assert.equal(run.toss([0, 0]), null, 'nothing on that cell');
+  assert.equal(run.toss(0), null, 'that tray slot is empty');
+  assert.deepEqual(run.toss([c, r])[0], { type: 'toss', src: [c, r], plateId: onBoard.id });
+  assert.ok(run.board.free(c, r));
+  assert.ok(run.toss(1));
+  assert.equal(run.tray[1], null);
+  const last = run.toss(2);
+  assert.ok(last.some((b) => b.type === 'tray'), 'tossing the last tray plate brings new ones');
+  assert.ok(run.tray.every(Boolean));
+  assert.equal(run.state.placements, placements); assert.equal(run.state.score, score); assert.equal(save.coins, coins);
+});
+
+test('easy mode: a tossed letter comes back later, so SWIZZY can always be finished', () => {
+  const save = defaultSave(); save.settings.easy = true;
+  const run = createRun({ save, seed: 5 });
+  run.start();
+  const got = new Set();
+  for (let n = 0; n < 600; n++) {
+    run.tray.forEach((p) => p?.slices.forEach((s) => s.tag === 'letter' && got.add(s.li)));
+    run.toss(n % 3);
+  }
+  assert.equal(got.size, 6);
+});
+
+test('regular mode has no tossing', () => {
+  const run = createRun({ save: defaultSave(), seed: 3 });
+  assert.ok(!run.start().some((b) => b.type === 'twist' && b.kind === 'toss'));
+  assert.equal(run.toss(0), null);
+  assert.ok(run.tray[0]);
 });
