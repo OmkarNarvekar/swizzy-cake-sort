@@ -1,10 +1,10 @@
 // One play session (endless or daily). Owns rules, scoring, letters, coins and boosters.
 // Pure: returns beats; the caller persists `save` via onSave().
 import { CONFIG } from '../content/config.js';
-import { FLAVOURS, seasonOf } from '../content/flavours.js';
+import { FLAVOURS, FLAVOUR, seasonOf } from '../content/flavours.js';
 import { claimHappy, addLove, MOOD } from './moods.js';
 import { createRng, todayKey } from '../core/rng.js';
-import { createBoard, sortSlices, newId } from './board.js';
+import { createBoard, makePlate, sortSlices, newId } from './board.js';
 import { resolve } from './rules.js';
 import { createSpawner } from './spawner.js';
 import { createLetters, WORD } from './letters.js';
@@ -14,7 +14,21 @@ export const MODES = {
   daily: { id: 'daily', label: 'Daily Cake' },
 };
 
-export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
+const RUN_V = 1;   // bump when the shape of a saved easy board changes; older ones are then dropped
+
+/** The easy mode board she left, or null. Pass it to createRun as `resume`. */
+export function savedRun(save) {
+  if (!save.settings?.easy || !save.easyRun) return null;
+  try {
+    const d = JSON.parse(save.easyRun);
+    const ok = (p) => p === null || (p.length > 0 && p.length <= CONFIG.plateSize && p.every((s) => FLAVOUR[s.f]));
+    return d.v === RUN_V && d.cells.length === CONFIG.board.cols * CONFIG.board.rows && d.tray.length === CONFIG.trayCount
+      && d.lit.length === WORD.length && [...d.cells, ...d.tray].every(ok) ? d : null;
+  } catch { return null; }
+}
+
+/** resume: a board from savedRun() to carry on with, instead of starting afresh. */
+export function createRun({ save, seed, mode = 'endless', resume = null, onSave = () => {} }) {
   const rng = createRng(seed);
   const easy = !!save.settings?.easy;   // fixed for the whole run
   const spawner = createSpawner(rng, { easy });
@@ -27,7 +41,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
   let pendingWild = 0;   // sundae slices owed from thawed frosted cells
   let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
   const layers = new Map(), rushes = new Map();   // plateId -> extra layers / moves left
-  const startedAt = Date.now();
+  let clock = Date.now();
   const seen = (save.seenTwists ||= {});
 
   // Oreo & Pixie always spawn; the others rotate through a sliding window so new cakes keep appearing.
@@ -63,7 +77,42 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
 
   const bestKey = easy ? 'bestEasy' : 'best';
   /** The score to beat: today's for the daily cake, otherwise this mode's best. */
-  const bestSoFar = () => (mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : save[bestKey]);
+  const bestSoFar = () => (mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : keeps ? toBeat : save[bestKey]);
+
+  // An easy game is kept after every move, so she can leave and pick it up again. It may last for days, so its
+  // records are booked as it goes; `booked` is what is already in them, and `toBeat` her best from before it began.
+  const keeps = easy && mode === 'endless';
+  const toBeat = resume ? resume.toBeat : save[bestKey];
+  const booked = resume ? resume.booked : { cakes: 0, spelled: 0, coins: 0 };
+  if (resume) {
+    // Saved plates are just their slices: ids start over with every page load, so they get new ones.
+    const plate = (p) => p && makePlate(p);
+    Object.assign(st, resume.st);
+    resume.cells.forEach((p, i) => { board.cells[i] = plate(p); });
+    tray = resume.tray.map(plate);
+    resume.lit.forEach((on, i) => { if (on) letters.light(i); });
+    cold = resume.cold; passedBest = resume.passedBest;
+  }
+  function keep() {
+    const plate = (p) => p && p.slices.map(({ f, tag, li }) => ({ f, tag, li }));
+    // Kept as text, so two tabs' boards are never merged into one.
+    save.easyRun = JSON.stringify({ v: RUN_V, st, cells: board.cells.map(plate), tray: tray.map(plate), lit: letters.lit, cold, passedBest, toBeat, booked });
+  }
+  /** Add what is new since last time to her stats and today's records. */
+  function book() {
+    const day = todayKey();
+    const h = (save.history[day] ||= { best: 0, daily: 0, runs: 0, cakes: 0, combo: 0, swizzys: 0, coins: 0 });
+    const coins = st.coinsEarned - booked.coins;
+    h.cakes += st.cakes - booked.cakes; h.swizzys += st.spelled - booked.spelled; h.coins += coins;
+    h.combo = Math.max(h.combo, st.bestCombo);
+    if (mode === 'daily') h.daily = Math.max(h.daily, st.score);
+    else { h[bestKey] = Math.max(h[bestKey] || 0, st.score); save[bestKey] = Math.max(save[bestKey], st.score); }
+    save.stats.bestCombo = Math.max(save.stats.bestCombo, st.bestCombo);
+    save.stats.coinsEarned += coins;
+    save.stats.playMs += Date.now() - clock; clock = Date.now();
+    booked.cakes = st.cakes; booked.spelled = st.spelled; booked.coins = st.coinsEarned;
+    return h;
+  }
   /** Plates that need just one more slice. */
   function nearlyDone() {
     const out = [];
@@ -330,6 +379,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     const ov = isOver();
     if (ov === 'rescue') { rescue(beats); beats.push(snapshot()); }
     else if (ov) { st.over = true; beats.push({ type: 'over' }); }
+    if (keeps) { book(); keep(); }
     onSave();
     return beats;
   }
@@ -358,12 +408,18 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     state: st, board, letters, bestSoFar,
     get tray() { return tray; },
     start() {
+      if (resume) {
+        const out = [{ type: 'resume', cells: board.cells.map(clone), tray: tray.map(clone), score: st.score, fever: st.fever, lit: letters.lit }, snapshot()];
+        if (st.over) out.push({ type: 'over' });
+        return out;
+      }
       const happy = claimHappy(save).map((b) => ({ type: 'happy', ...b }));
       for (const b of happy) if (b.coinBoost) st.coinBoost += b.coinBoost;
       const out = [refill(), ...happy];
       if (season === 'birthday') out.push({ type: 'season', id: 'birthday' });
       if (easy) introduce('toss', out);
       out.push(snapshot());
+      if (keeps) { keep(); onSave(); }
       return out;
     },
 
@@ -498,18 +554,11 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
         if (save.daily.date !== todayKey()) { save.daily.date = todayKey(); save.daily.best = 0; }
         if (newBest) save.daily.best = st.score;
         if (save.daily.claimed !== todayKey()) { save.daily.claimed = todayKey(); bonus += CONFIG.coins.daily; }
-      } else if (newBest) save[bestKey] = st.score;
+      }
       if (newBest && st.score > 0) bonus += CONFIG.coins.newBest;
       addCoins(bonus);
-      // personal records: one entry per day
-      const day = todayKey();
-      const h = (save.history[day] ||= { best: 0, daily: 0, runs: 0, cakes: 0, combo: 0, swizzys: 0, coins: 0 });
-      h.runs++; h.cakes += st.cakes; h.swizzys += st.spelled; h.coins += st.coinsEarned;
-      h.combo = Math.max(h.combo, st.bestCombo);
-      if (st.mode === 'daily') h.daily = Math.max(h.daily, st.score); else h[bestKey] = Math.max(h[bestKey] || 0, st.score);
-      save.stats.bestCombo = Math.max(save.stats.bestCombo, st.bestCombo);
-      save.stats.coinsEarned += st.coinsEarned;
-      save.stats.playMs += Date.now() - startedAt;
+      book().runs++;
+      if (keeps) save.easyRun = null;
       onSave();
       return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: newBest && st.score > 0, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, bonus, mode: st.mode, easy };
     },

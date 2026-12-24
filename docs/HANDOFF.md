@@ -69,7 +69,7 @@ The people it's built around:
 - A safety cap of `MAX_STEPS = 200` stops runaway chains.
 
 ### A run (`game/run.js`)
-`createRun({ save, seed, mode, onSave })` returns an API with:
+`createRun({ save, seed, mode, resume, onSave })` returns an API with:
 - `start`
 - `tryPlace(trayIndex, c, r)`
 - `tapTile`
@@ -119,6 +119,7 @@ The hammer, Cat Avalanche and revive also clear tiles. Swap refuses tile cells.
 - Cakes and SWIZZY letters only: no twists or blockers, sundae slices, golden swans or rare visitors, and at most `CONFIG.easy.maxActive` flavours at once. Boosters, fever and seasonal cakes stay.
 - `createRun` reads the setting once, so a change applies from the next run. Any new blocker or surprise needs an `easy` check in `run.js` or `spawner.js`; `tests/easy.test.mjs` fails if one of today's twists gets through.
 - **Tossing plates:** drag any plate, from the tray or the board, onto the river and let go (`run.toss(src)`, beat `toss`). It is free, unlimited and doesn't count as a move. Board plates can be picked up only for this, and only once the board has settled. A full board still ends the run, so toss before it fills up.
+- **The board is saved:** an easy game is kept in `save.easyRun` after every move (`keep` in `run.js`), so the home button just leaves, and it survives closing the app too. The menu then says CONTINUE, with a New game button that ends the old one. `savedRun(save)` reads it back and `createRun({ resume })` carries on, telling the view and HUD with a `resume` beat. It counts as one run when it ends, but cakes, coins and bests are booked after each move (`book`). It only stores what easy mode uses: if easy mode ever gets special plates or tiles, save those too and bump `RUN_V`.
 - Easy runs have their own best (`save.bestEasy`, and `bestEasy` per day in `save.history`).
 - Diary goals that need a twist are traded for plain ones while it's on, and come back with their progress when it's off (`fitMode` in `game/diary.js`).
 
