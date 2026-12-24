@@ -237,7 +237,7 @@ Knock three times on the **cake stand** on the title screen (the stand, not the 
 
 **Transfer spins** (`aim`, `turnBy` and `on_transfer` in `ThreeView.js`): only one thing moves at a time, because more got dizzying. The giver turns its slices to face the catcher, then the catcher turns its gap to face them, and only then do the slices jump, onto plates that are standing still. Plates take the shorter way round and skip the turn if they already line up. Nothing spins after landing, and a finished cake lifts straight off. Turning moves `userData.holder`, which stays wherever it stopped, so don't assume `holder.rotation.y` is 0. Reduce motion keeps a plain hop. Tune it all in `CONFIG.spin`.
 
-**Audio** (`core/audio.js`) is fully synthesized with WebAudio, so there are no audio files. iOS needs `sfx.unlock()` on the first tap: it plays a one-sample silent buffer to wake the audio pipeline, and sets `navigator.audioSession.type = 'playback'` where supported, so sound works even with the iPhone's silent switch on.
+**Audio** (`core/audio.js`) is fully synthesized with WebAudio, so there are no audio files. Safari on iPhone and iPad can stay silent in several ways, and `unlock()` (run on every tap) handles each: it starts the context inside a real tap; it sets `navigator.audioSession.type = 'playback'` so Silent Mode doesn't mute the game, or loops a silent `<audio>` track where Safari lacks or refuses that; and it checks that the audio clock really moves, because a context can say `running` and be frozen. A frozen context is suspended and resumed, then replaced on the next tap. Sound is parked while the page is hidden. `tests/audio.test.mjs` covers this with a fake browser; only a real device proves it.
 
 ---
 

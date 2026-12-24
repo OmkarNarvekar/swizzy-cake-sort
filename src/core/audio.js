@@ -43,23 +43,80 @@ function noise({ t = 0, dur = 0.15, vol = 0.2, f = 2000, f1 = f, type = 'bandpas
   s.start(now); s.stop(now + dur + 0.05);
 }
 
-// iPhone/iPad: Web Audio only starts inside a real tap (touchend/click, not pointerdown),
-// and the ring/silent switch mutes it unless the page is marked as media playback.
-let unlocked = false;
-function unlock() {
+// iPhone/iPad. Safari can keep Web Audio silent in three ways, and each needs its own cure:
+//  1. It only starts inside a real tap (touchend/click, not pointerdown).
+//  2. Silent Mode mutes it unless the page counts as media playback (see mediaMode).
+//  3. The context can say 'running' while its clock stands still, so nothing is heard and resume() does
+//     nothing (WebKit bugs 263627, 276687, 281566). Only the clock gives it away (see watch).
+const quiet = (p) => p?.catch?.(() => {});
+let tapAt = -Infinity;                     // when the last tap came in
+let checking = false, rebuilds = 0;
+let deadAt = -1;                           // clock reading of a context that would not restart, or -1
+
+let track = null;   // silent looping <audio>, only for Safari without a usable audio session
+function mediaMode() {
+  const s = navigator.audioSession;
+  try { if (s && s.type !== 'playback') s.type = 'playback'; } catch { /* refused, e.g. inside another site's frame */ }
+  if (s?.type === 'playback' || muted) return;
+  if (!/^Apple/.test(navigator.vendor || '') || !(navigator.maxTouchPoints > 0)) return;
+  if (!track) {
+    track = document.createElement('audio');
+    track.setAttribute('x-webkit-airplay', 'deny');
+    track.loop = true;
+    track.src = silentWav();
+  }
+  if (track.paused) quiet(track.play());
+}
+
+/** Half a second of silence as a WAV data URL (8-bit mono, 8 kHz). */
+function silentWav() {
+  const len = 4000, rate = 8000, bytes = new Uint8Array(44 + len).fill(128), v = new DataView(bytes.buffer);
+  const text = (at, t) => { for (let i = 0; i < t.length; i++) bytes[at + i] = t.charCodeAt(i); };
+  text(0, 'RIFF'); v.setUint32(4, 36 + len, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); text(36, 'data'); v.setUint32(40, len, true);
+  return 'data:audio/wav;base64,' + btoa(String.fromCharCode(...bytes));
+}
+
+/** After a tap the clock must move. If not, restart the context; if that fails too, the next tap replaces it. */
+function watch(restarted = false) {
+  const c = ctx, from = c.currentTime;
+  checking = true;
+  setTimeout(() => {
+    checking = false;
+    if (document.hidden) return;
+    if (c.currentTime > from) { rebuilds = 0; return; }
+    if (restarted) { deadAt = c.currentTime; return; }
+    checking = true;
+    quiet(c.suspend());
+    // Safari ignores a resume() that follows suspend() too closely
+    setTimeout(() => { checking = false; if (document.hidden) return; quiet(c.resume()); watch(true); }, 200);
+  }, 600);
+}
+
+function unlock(e) {
+  mediaMode();
+  if (deadAt >= 0) {
+    if (ctx.currentTime === deadAt && rebuilds < 4) { rebuilds++; quiet(ctx.close()); ctx = null; if (loop) loop.at = 0; }
+    deadAt = -1;
+  }
   const c = ensure();
   if (!c) return;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
-  if (c.state !== 'running') c.resume().catch(() => {});
-  if (!unlocked) {
-    unlocked = true;
+  tapAt = Date.now();
+  if (c.state !== 'running') {
+    quiet(c.resume());
     // a 1-sample silent buffer fully wakes the iOS audio pipeline
     const b = c.createBuffer(1, 1, 22050); const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0);
   }
+  if (e && !checking) watch();   // only the listeners below pass an event: those are taps Safari accepts
 }
 if (typeof document !== 'undefined') {
   for (const ev of ['touchend', 'click', 'pointerup', 'keydown']) document.addEventListener(ev, unlock, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
+  // Park the sound while the page is away: a context left running in the background can come back silent.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { track?.pause(); if (ctx) quiet(ctx.suspend()); }
+    else if (ctx) quiet(ctx.resume());
+  });
 }
 
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // midi -> Hz
@@ -181,14 +238,14 @@ export const sfx = {
     else { clearInterval(loop.id); loop = null; }
   },
   unlock,
-  setMuted(m) { muted = m; },
+  setMuted(m) { muted = m; if (m) track?.pause(); },
   setVolume(v) { vol = v; if (master) master.gain.value = 0.55 * v; },
   get muted() { return muted; },
   play(name, opts) {
-    if (muted) return;
+    if (muted || document.hidden) return;
     const c = ensure();
     if (!c) return;
-    if (c.state !== 'running') { c.resume().catch(() => {}); if (!unlocked) return; }
+    if (c.state !== 'running') { quiet(c.resume()); if (Date.now() - tapAt > 1000) return; }   // still waking up: only a fresh tap may queue a sound
     try { SOUNDS[name]?.(opts); } catch { /* never let audio break the game */ }
   },
 };
