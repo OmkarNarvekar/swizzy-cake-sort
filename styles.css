@@ -696,3 +696,4 @@ body.comic .ce-stage, body.comic .jar-row { border: 3px solid var(--cink); }
 @keyframes lt-drop { from { transform: translateY(-90vh) rotate(-14deg); } to { transform: none; } }
 @keyframes lt-nudge { 0%, 80%, 100% { rotate: 0deg; } 85%, 95% { rotate: -2.5deg; } 90% { rotate: 2.5deg; } }
 @keyframes lt-rise { from { transform: translateY(70px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.lt-boost { margin-top: 8px; padding-top: 10px; border-top: 2px dashed #ffffff33; color: #fff; font-size: 18px; } .lt-boost div { margin-top: 4px; }
