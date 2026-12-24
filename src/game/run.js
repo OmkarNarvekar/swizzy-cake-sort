@@ -84,7 +84,7 @@ export function createRun({ save, seed, mode = 'endless', onSave = () => {} }) {
     // Rare visitor: now and then a plate of a rare cake drops in, and the next trays bring the rest of it.
     if (rareDue) {
       const p = tray.find((q) => !q.special && q.slices.length < CONFIG.plateSize && !q.slices.some((s) => s.tag));
-      if (p) { p.slices.push({ f: rareDue.f }); if (--rareDue.left <= 0) rareDue = null; }
+      if (p) { p.slices.push({ id: newId(), f: rareDue.f, tag: null }); if (--rareDue.left <= 0) rareDue = null; }
     } else if (!easy && st.cakes >= CONFIG.rare.from && rng() < CONFIG.rare.chance) {
       const f = rng.pick(RARE).id;
       tray[rng.int(tray.length)] = spawner.fresh([f], CONFIG.rare.start);

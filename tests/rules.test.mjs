@@ -158,3 +158,27 @@ test('replaying the transfers always gives the real board, one touching plate at
   }
   assert.ok(stops > 500);
 });
+
+test('every slice in a run has its own id, rare visitors included', () => {
+  let rare = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const run = createRun({ save: defaultSave(), seed, onSave() {} });
+    run.start();
+    for (let m = 0; m < 80 && !run.state.over; m++) {
+      // greedy: the spot touching the most matching slices, so runs last long enough to meet rare cakes
+      let best = null;
+      for (let i = 0; i < 3; i++) if (run.tray[i]) run.board.forEach((_, c, r) => {
+        if (!run.board.free(c, r)) return;
+        const n = run.board.neighbours(c, r).reduce((t, x) => t + (run.board.get(...x)?.slices.filter((s) => run.tray[i].slices.some((q) => q.f === s.f)).length || 0), 0);
+        if (!best || n > best.n) best = { n, i, c, r };
+      });
+      if (!best || !run.tryPlace(best.i, best.c, best.r)) break;
+      const all = [...run.tray.filter(Boolean)]; run.board.forEach((p) => p && all.push(p));
+      const ids = all.flatMap((p) => p.slices.map((s) => s.id));
+      if (all.some((p) => p.slices.some((s) => ['rainbow', 'galaxy', 'swan'].includes(s.f)))) rare++;
+      assert.ok(ids.every((id) => id != null), 'slice without an id');
+      assert.equal(new Set(ids).size, ids.length);
+    }
+  }
+  assert.ok(rare > 0);
+});

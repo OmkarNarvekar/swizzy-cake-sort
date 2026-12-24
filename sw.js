@@ -82,6 +82,7 @@ const FILES = [
   "./src/ui/settings.js",
   "./src/ui/slot.js",
   "./src/view/View.js",
+  "./src/view/seating.js",
   "./src/view/three/ThreeView.js",
   "./src/view/three/models.js",
   "./src/view/three/particles.js",
