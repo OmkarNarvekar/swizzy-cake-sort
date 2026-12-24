@@ -107,5 +107,5 @@ export function openShop(root, { save, persist, themes, onOutfit, onPlate, onBoa
   wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(); });
   root.append(wrap);
   render();
-  return close;
+  return { close, refresh: render };
 }

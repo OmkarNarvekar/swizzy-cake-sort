@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever files change so phones pick up the update.
-const VERSION = 'swizzy-v37';
+const VERSION = 'swizzy-v38';
 const FILES = [
   './',
   "./icons/apple-touch-icon.png",
@@ -36,6 +36,8 @@ const FILES = [
   "./src/ui/dressroom.js",
   "./src/ui/diary.js",
   "./src/ui/photo.js",
+  "./src/ui/letter.js",
+  "./src/game/gifts.js",
   "./src/game/moods.js",
   "./src/game/diary.js",
   "./src/content/cosmetics.js",

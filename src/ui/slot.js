@@ -97,7 +97,7 @@ export function createSlot(root, { getSave, persist, onBack, onWin, onRest }) {
 
   root.append(el);
   return {
-    el,
+    el, refresh,
     show(v) {
       el.style.display = v ? '' : 'none';
       if (v) refresh();

@@ -150,7 +150,8 @@ Buying works mid-run straight from the booster bar.
 ### Save (`core/storage.js`)
 - Saved in `localStorage` under `swizzy.save.v1`.
 - `loadSave()` deep-merges the stored save over `defaultSave()`, so **new fields just need a default**. For a real shape change, bump `VERSION` and add a migration.
-- Fields added lazily by their own modules: `save.cats` (moods), `save.diary`, `save.seenTwists`, `save.bdayGift`.
+- **Several tabs can be open at once.** `saveSave()` first merges in whatever another tab stored (`pullSave()`), so neither tab's coins are lost. `main.js` also pulls on `storage`, `pageshow` and when the tab becomes visible. New running totals or records belong in the `TOTAL` / `RECORD` patterns; any other field goes to the tab saving last. Use `replaceSave()` only for a reset.
+- Fields added lazily by their own modules: `save.cats` (moods), `save.diary`, `save.seenTwists`, `save.bdayGift`, `save.gifts` (one-time letters already collected, kept through a reset).
 
 ### Cat moods (`game/moods.js`)
 - Each cat has a heart meter from 0 to 100. It fills from:
