@@ -15,7 +15,7 @@ export function defaultSave() {
     book: {},        // flavourId -> times baked, plus special stamps
     muted: false,      // legacy; settings.sfx is the source of truth
     settings: { theme: 'sunset', style: 'cel3d', sfx: true, volume: 0.8, reduceMotion: false, easy: false },
-    casino: { letters: 0, open: 0, derby: false }, // letters lit by wins, coins on the tables, secret race found
+    casino: { letters: 0, open: 0, derby: false, daily: { day: '', spins: 0, at: 0 } }, // letters lit by wins, coins on the tables, secret race found, today's slot spins and lucky one
     cellar: { jar: CELLAR.jar.start, bursts: 0 }, // the jackpot jar under the title cake
     stats: { runs: 0, cakes: 0, swizzys: 0, bestCombo: 0, coinsEarned: 0, golds: 0, playMs: 0 },
     history: {},     // 'YYYY-MM-DD' -> { best, daily, runs, cakes, combo, swizzys, coins }

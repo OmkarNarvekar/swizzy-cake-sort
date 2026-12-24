@@ -3,6 +3,7 @@ export const SLOT = {
   symbols: ['pixie', 'oreo', 'cake', 'coin', 'hammer', 'shuffle', 'swap', 'swan'],
   weights: [11, 11, 14, 14, 13, 13, 13, 11],
   kittyBoost: 1.5, // a single kitty lands this many times as often as the reels alone would give (taken only from losing spins)
+  dailyJackpotWithin: 10, // one jackpot a day is guaranteed, somewhere in this many first spins
   // Checked top to bottom; first match wins.
   payouts: [
     { id: 'mega',    test: (r) => r.every((s) => s === 'oreo') || r.every((s) => s === 'pixie'), coins: 50000, boosters: 200, label: 'MEGA JACKPOT!', tier: 3 },
