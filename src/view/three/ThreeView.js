@@ -1253,9 +1253,13 @@ export class ThreeView {
     sfx.play('land');
     this.layout(src, b.fromOrder, 0.25);
     if (calm) return;
-    sfx.play('twirl', { i: this.chain % 4 });
-    this.spinner(dst).turn(way);
-    if (src.userData.slices.size) this.spinner(src).turn(-way);
+    // a finished cake just lifts off: the line-up was its one spin, a second gets dizzying
+    const done = dst.userData.slices.size === CONFIG.plateSize && [...dst.userData.slices.values()].every((sl) => sl.userData.slice.f === b.f);
+    if (!done) {
+      sfx.play('twirl', { i: this.chain % 4 });
+      this.spinner(dst).turn(way);
+      if (src.userData.slices.size) this.spinner(src).turn(-way);
+    }
     this.particles.spawn(dst.position.clone().add(new THREE.Vector3(0, 0.45, 0)), { count: 4 + ids.length * 2, colors: [FLAVOUR[b.f]?.frosting ?? 0xffffff, 0xffffff], speed: 2, up: 2, life: 0.6 });
   }
 
@@ -1314,9 +1318,6 @@ export class ThreeView {
     }
     const y0 = obj.position.y;
     to(obj.scale, { x: 1.22, y: 1.22, z: 1.22 }, 0.22, ease.outBack);
-    // victory twirl: carries on as the cake leaves, the same way the plate was already turning
-    const turn = this.reduceMotion ? 0.6 : (obj.userData.spin?.dir || 1) * Math.PI * 2;
-    to(obj.rotation, { y: turn }, this.reduceMotion ? 0.22 : CONFIG.spin.twirl, ease.outCubic);
     await tween({ dur: 0.22, ease: ease.outBack, onUpdate: (k) => { obj.position.y = y0 + 0.75 * k; } });
     const at = obj.position.clone().add(new THREE.Vector3(0, 0.3, 0));
     const grow = Math.min(1, (heat - 1) / 6);

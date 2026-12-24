@@ -55,7 +55,6 @@ export const CONFIG = {
     hop: 0.36, stagger: 0.05,   // seconds in the air per slice, and between slices
     height: 0.75, stretch: 0.2, // how high slices jump and how much they stretch
     stiffness: 48, damping: 8.5, // the whirl after landing: how fast it turns, how soon it stops wiggling (lower = bouncier)
-    twirl: 0.6,                 // seconds for a finished cake's victory twirl
   },
 
   // Pop. Single cakes stay calm; the big effects are saved for real combos and SWIZZY.
