@@ -118,6 +118,7 @@ The hammer, Cat Avalanche and revive also clear tiles. Swap refuses tile cells.
 ### Easy mode (`save.settings.easy`, toggle in Settings)
 - Cakes and SWIZZY letters only: no twists or blockers, sundae slices, golden swans or rare visitors, and at most `CONFIG.easy.maxActive` flavours at once. Boosters, fever and seasonal cakes stay.
 - `createRun` reads the setting once, so a change applies from the next run. Any new blocker or surprise needs an `easy` check in `run.js` or `spawner.js`; `tests/easy.test.mjs` fails if one of today's twists gets through.
+- **Tossing plates:** drag any plate, from the tray or the board, onto the river and let go (`run.toss(src)`, beat `toss`). It is free, unlimited and doesn't count as a move. Board plates can be picked up only for this, and only once the board has settled. A full board still ends the run, so toss before it fills up.
 - Easy runs have their own best (`save.bestEasy`, and `bestEasy` per day in `save.history`).
 - Diary goals that need a twist are traded for plain ones while it's on, and come back with their progress when it's off (`fitMode` in `game/diary.js`).
 

@@ -12,6 +12,7 @@ export const TWIST_INTRO = {
   rush: '🦢 Swan delivery! Bake the rush order before the timer runs out',
   nap: '😴 A sleepy kitten! Tap it 3 times, or bake a cake next to it',
   frost: '❄️ Frosted cell: bake 2 cakes next to it to thaw it',
+  toss: '🌊 Don\'t want a plate? Drag it into the river, even one from the board',
   lock: '🔒 Locked cell: each letter cake you bake brings a key',
 };
 import { boosterIcon, icon } from './icons.js';
@@ -62,6 +63,8 @@ export function createHud(root, { onBooster, onHome, getView }) {
   }));
   const wrap = h('div', { class: 'hud', style: 'position:absolute;inset:0;pointer-events:none' }, top, home, coins, bar);
   [home, bar, coins].forEach((e) => { e.style.pointerEvents = 'auto'; });
+  const tossTag = h('div', { class: 'toss-tag', style: 'display:none' });
+  wrap.append(tossTag);
   let banner = null;
   let shownScore = 0, scoreTarget = 0;
   let lit = new Array(6).fill(false), feverOn = false, almost = false, combo = 0;
@@ -153,6 +156,14 @@ export function createHud(root, { onBooster, onHome, getView }) {
       wrap.append(banner);
     },
     disarm() { Object.values(btns).forEach((b) => b.el.classList.remove('armed')); banner?.remove(); banner = null; },
+    /** Label by the river while a plate can be tossed: null hides it, `over` means letting go now throws it in. */
+    tossHint(at, over) {
+      tossTag.style.display = at ? '' : 'none';
+      if (!at) return;
+      tossTag.textContent = over ? '🌊 Let go to toss!' : '🌊 Drag here to toss';
+      tossTag.classList.toggle('over', over);
+      tossTag.style.top = at.y + 'px';
+    },
     toast: (t) => toast(wrap, t),
     /** Tapped a blocker or special plate: what it is and how to clear it. */
     tip(kind) { if (TWIST_INTRO[kind]) toast(wrap, TWIST_INTRO[kind]); },
@@ -234,6 +245,7 @@ export function createHud(root, { onBooster, onHome, getView }) {
           break;
         }
         case 'rushWin': { const p = view.screenPos(b.at, 1.2); fx(`🦢 Rush order! +${b.coins} 🪙`, p.x, p.y - 30, 'big', 50, 1.5); break; }
+        case 'toss': { const p = view.riverPos(); setTimeout(() => fx('Splash!', p.x, p.y, 'combo', 40, 0.9), 200); break; }
         case 'reload': { const p = view.screenPos(b.at, 1.0); fx(`2nd layer! +${b.coins} 🪙`, p.x, p.y - 20, 'combo', 50, 1.2); break; }
         case 'cherry': if (b.points) { const p = view.screenPos(b.at, 1.0); fx('🍒 POP! +' + b.points, p.x, p.y, 'combo', 50, 1.2); } break;
         case 'state': {

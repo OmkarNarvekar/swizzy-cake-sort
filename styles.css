@@ -69,6 +69,8 @@ button { font-family: var(--font); cursor: pointer; border: 0; }
 .boost .n.price { background: var(--navy); display: inline-flex; align-items: center; gap: 2px; }
 .boost .n.price .coin-ico { width: 12px; height: 12px; }
 .banner { position: absolute; left: 50%; bottom: calc(var(--sb) + 84px); transform: translateX(-50%); background: var(--navy); color: #fff; padding: 8px 14px; border-radius: 14px; font: 800 14px var(--font); white-space: nowrap; display: flex; gap: 10px; align-items: center; }
+.toss-tag { position: absolute; left: 50%; transform: translate(-50%, -50%); background: var(--navy); color: #fff; padding: 6px 14px; border-radius: 99px; font: 800 14px var(--font); white-space: nowrap; pointer-events: none; transition: transform .12s; }
+.toss-tag.over { background: var(--yellow); color: var(--navy); transform: translate(-50%, -50%) scale(1.12); }
 .banner button { background: #fff2; color: #fff; border-radius: 8px; padding: 4px 8px; font-weight: 800; }
 
 .fx { position: absolute; pointer-events: none; font: 900 22px var(--font); color: #fff; text-shadow: 0 2px 0 var(--navy), 0 0 8px rgba(0,0,0,.25); transform: translate(-50%, -50%); white-space: nowrap; }
