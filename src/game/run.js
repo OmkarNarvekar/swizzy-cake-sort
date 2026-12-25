@@ -45,7 +45,7 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
   const seen = (save.seenTwists ||= {});
 
   // Oreo & Pixie always spawn; the others rotate through a sliding window so new cakes keep appearing.
-  const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg && !f.rare && !f.season);
+  const EGGS = FLAVOURS.filter((f) => f.egg), OTHERS = FLAVOURS.filter((f) => !f.egg && !f.rare && !f.season && !(easy && f.yellow));
   const RARE = FLAVOURS.filter((f) => f.rare);
   const season = seasonOf();
   const SEASONAL = FLAVOURS.filter((f) => f.season && f.season === season);
@@ -86,12 +86,20 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
   const booked = resume ? resume.booked : { cakes: 0, spelled: 0, coins: 0 };
   if (resume) {
     // Saved plates are just their slices: ids start over with every page load, so they get new ones.
-    const plate = (p) => p && makePlate(p);
     Object.assign(st, resume.st);
+    const swap = replaceYellow([...resume.cells, ...resume.tray].flatMap((p) => p || []));
+    const plate = (p) => p && makePlate(p.map((s) => ({ ...s, f: swap[s.f] || s.f })));
     resume.cells.forEach((p, i) => { board.cells[i] = plate(p); });
     tray = resume.tray.map(plate);
     resume.lit.forEach((on, i) => { if (on) letters.light(i); });
     cold = resume.cold; passedBest = resume.passedBest;
+  }
+  /** Boards saved before easy mode lost its yellow cakes: each one turns into a cake that isn't on the board, so the puzzle stays the same. */
+  function replaceYellow(slices) {
+    const used = new Set(slices.map((s) => s.f)), swap = {};
+    const spare = [...new Set([...activeFlavours(), ...OTHERS.map((f) => f.id)])].filter((f) => !used.has(f));
+    for (const f of used) if (FLAVOUR[f].yellow) swap[f] = spare.shift();
+    return swap;
   }
   function keep() {
     const plate = (p) => p && p.slices.map(({ f, tag, li }) => ({ f, tag, li }));

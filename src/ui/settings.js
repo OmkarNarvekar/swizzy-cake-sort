@@ -21,7 +21,7 @@ export function createSettings(root, { getSave, persist, onBack, onSecret, onRes
   };
   const sound = toggle('sfx', 'Sound effects');
   const motion = toggle('reduceMotion', 'Reduce motion', 'Less shake, spin & confetti');
-  const easy = toggle('easy', 'Easy mode', 'Just cakes: no blockers or surprises, and you can toss any plate into the river. Your board is saved when you leave. Starts with your next run.');
+  const easy = toggle('easy', 'Easy mode', 'Just cakes: no blockers, surprises or yellow cakes, and you can toss any plate into the river. Your board is saved when you leave. Starts with your next run.');
   const vol = h('input', { type: 'range', min: '0', max: '100', class: 'slider' });
   vol.addEventListener('input', () => { s().volume = vol.value / 100; apply(false); });
   vol.addEventListener('change', () => sfx.play('coin'));
