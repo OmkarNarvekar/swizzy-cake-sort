@@ -313,6 +313,17 @@ const trimRing = (y, r, color, t = 0.05) => mesh(G.torus(r, t), color, [1, 1, 0.
 const spikes = (color, n = 5) => Array.from({ length: n }, (_, k) => mesh(G.cone, color, [0.07, 0.14, 0.05], [0, 0.95 - k * 0.17, -0.42 + k * 0.02 - Math.max(0, k - 2) * 0.02], [-0.5 - k * 0.15, 0, 0]));
 const shirtFront = (color = 0xffffff) => mesh(G.cone, color, [0.17, 0.42, 0.05], [0, 0.66, 0.5], [Math.PI, 0, 0]);
 const pompoms = (color) => [-1, 1].map((sx) => mesh(G.ball, color, [0.14, 0.12, 0.14], [sx * 0.2, 0.12, 0.42]));
+/** A tube along `pts` that narrows from r0 to r1, for tails. */
+function taperTube(pts, r0, r1, material) {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), N = 24, R = 14;
+  const geo = new THREE.TubeGeometry(curve, N, 1, R), pos = geo.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i <= N; i++) {
+    curve.getPointAt(i / N, c);
+    for (let j = 0; j <= R; j++) { const k = i * (R + 1) + j; v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r0 + (r1 - r0) * i / N).add(c); pos.setXYZ(k, v.x, v.y, v.z); }
+  }
+  const m = new THREE.Mesh(geo, material); m.castShadow = true; return m;
+}
+const starfishGeo = new THREE.ExtrudeGeometry(new THREE.Shape(Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2 + Math.PI / 2, r = k % 2 ? 0.5 : 1; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); })), { depth: 1, bevelEnabled: false });
 const grassSkirt = (color) => Array.from({ length: 18 }, (_, k) => { const a = k / 18 * Math.PI * 2; return mesh(G.cone, k % 3 ? color : 0x5fd68a, [0.05, 0.4, 0.03], [Math.cos(a) * 0.55, 0.18, Math.sin(a) * 0.5 + 0.03], [Math.PI + Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25]); });
 const tutuRing = (color) => Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return mesh(G.cone, k % 2 ? color : 0xffffff, [0.12, 0.16, 0.05], [Math.cos(a) * 0.58, 0.32, Math.sin(a) * 0.55], [Math.PI / 2 + 0.6, 0, -a + Math.PI / 2], { side: THREE.DoubleSide }); });
 
@@ -372,6 +383,26 @@ Object.assign(BUILD, {
   mummy: () => suit({ color: 0xf2e6cc, pattern: 'wrap', ink: 0xd9c8a3 }),
   prince: () => suit({ color: 0x2f4fb5 }, mesh(G.cyl, 0xffc93c, [0.06, 0.95, 0.02], [0, 0.55, 0.47], [0, 0, 0.75], GOLD), ...[-1, 1].map((sx) => mesh(G.ball, 0xffc93c, [0.17, 0.06, 0.17], [sx * 0.42, 0.86, 0.05], [0, 0, sx * 0.35], GOLD)), ...buttons(3, 0xffc93c, 0.53, 0.72, 0.12)),
   hawaiian: () => suit({ color: 0x2fd3b0, pattern: 'flowers', ink: 0xffe14a }, ...buttons(3, 0xffffff, 0.535, 0.75, 0.14, {})),
+  // a fish tail from the waist down that curls round to his side, with a fluke that sways; his chest stays bare
+  mermaidtail: () => {
+    const sea = 0x2a9df4, deep = 0x1769c2, fin = 0x5fd3ff, m = patMat(sea, 'scales', deep);
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, Math.PI * 0.54, Math.PI * 0.46), m); hips.scale.set(0.54, 0.585, 0.535); hips.position.y = 0.5; hips.castShadow = true;
+    const legs = [-1, 1].map((sx) => { const l = new THREE.Mesh(shellGeo, m); l.scale.set(0.22, 0.18, 0.26); l.position.set(sx * 0.32, 0.12, 0.12); l.castShadow = true; return l; });
+    const fluke = group(...[-1, 1].flatMap((sx) => [mesh(G.ball, fin, [0.11, 0.25, 0.045], [sx * 0.13, 0.17, 0], [0, 0, -sx * 0.75]), mesh(G.ball, sea, [0.045, 0.16, 0.05], [sx * 0.09, 0.12, 0], [0, 0, -sx * 0.75])]), mesh(G.ball, sea, [0.085, 0.085, 0.07]));
+    fluke.userData.wag = 0.22;
+    const end = group(fluke); end.position.set(-0.76, 0.42, 0.26); end.rotation.z = 0.2;
+    return group(hips, ...legs, taperTube([[-0.2, 0.2, 0.12], [-0.48, 0.15, 0.26], [-0.7, 0.18, 0.3], [-0.76, 0.42, 0.26]], 0.2, 0.07, m), end,
+      trimRing(0.41, 0.53, 0xffc93c, 0.035), mesh(starfishGeo, 0xff7a5c, [0.13, 0.13, 0.04], [0, 0.41, 0.54]), mesh(G.ball, 0xfff8ee, [0.03, 0.03, 0.03], [0, 0.41, 0.585]));
+  },
+  coralcrown: () => group(mesh(G.torus(0.3, 0.035), 0xffc93c, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0], GOLD),
+    ...[-2, -1, 1, 2].map((k) => { const a = k * 0.55, c = group(mesh(G.cyl, 0xff7a5c, [0.026, 0.2, 0.026], [0, 0.09, 0]), mesh(G.ball, 0xff7a5c, [0.034, 0.034, 0.034], [0, 0.19, 0]),
+      ...[-1, 1].flatMap((sx) => [mesh(G.cyl, 0xff7a5c, [0.018, 0.1, 0.018], [sx * 0.035, 0.11, 0], [0, 0, -sx * 0.8]), mesh(G.ball, 0xff7a5c, [0.024, 0.024, 0.024], [sx * 0.07, 0.145, 0])]));
+      c.position.set(Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3); c.rotation.y = a; return c; }),
+    mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 14, 1, false, -Math.PI / 2, Math.PI), 0xfff1cc, [1, 1, 1], [0, 0.0, 0.31], [-Math.PI / 2 + 0.2, 0, 0]), mesh(G.ball, 0xfff8ee, [0.04, 0.04, 0.04], [0, 0.03, 0.34], [0, 0, 0], { roughness: 0.1 })),
+  // hangs low on the chest: anything higher is hidden under his chin
+  seashell: () => group(...Array.from({ length: 9 }, (_, k) => { const u = k / 4 - 1; return mesh(G.ball, 0xfff8ee, [0.03, 0.03, 0.03], [u * 0.29, -0.17 + u * u * 0.13, 0.375 - u * u * 0.13], [0, 0, 0], { roughness: 0.15 }); }),
+    mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 14, 1, false, -Math.PI / 2, Math.PI), 0xff9a7a, [1, 1, 1], [0, -0.26, 0.39], [-Math.PI / 2, 0, Math.PI]),
+    ...[-1, 0, 1].map((k) => mesh(G.cyl, 0xfff1cc, [0.007, 0.08, 0.007], [k * 0.035, -0.215, 0.412], [0, 0, k * 0.6]))),
   // extra heads for couples
   veil: () => group(mesh(G.torus(0.3, 0.03), 0xfffaf4, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0]), ...[0, 1, 2, 3, 4].map((k) => { const a = k / 5 * Math.PI * 2; return mesh(G.ball, 0xffffff, [0.05, 0.05, 0.05], [Math.cos(a) * 0.3, 0.02, Math.sin(a) * 0.3]); }),
     mesh(new THREE.CylinderGeometry(0.28, 0.55, 1.0, 20, 1, true, Math.PI * 0.6, Math.PI * 0.8), 0xffffff, [1, 1, 1], [0, -0.48, -0.08], [0, 0, 0], { transparent: true, opacity: 0.45, side: THREE.DoubleSide })),
@@ -398,6 +429,7 @@ export function animateOutfit(cat, t) {
     if (u.spin) o.rotation.y = t * u.spin;
     if (u.bob) o.position.y = 0.3 + Math.sin(t * 3) * 0.03;
     if (u.float) { u.y0 ??= o.position.y; o.position.y = u.y0 + Math.sin(t * 2) * 0.05; o.rotation.z = Math.sin(t * 1.3) * 0.15; }
+    if (u.wag) o.rotation.z = Math.sin(t * 1.8) * u.wag;
     if (u.flicker) o.scale.y = 0.15 + Math.random() * 0.08;
   });
 }

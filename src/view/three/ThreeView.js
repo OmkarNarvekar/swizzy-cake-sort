@@ -266,6 +266,7 @@ export class ThreeView {
     // frame: hats/glasses on the face, neckwear on the chest, back items from behind
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const shot = { head: [V(0.9, 1.75, 2.6), V(0, 1.32, 0)], face: [V(0.5, 1.3, 2.1), V(0, 1.12, 0.1)], neck: [V(0.6, 1.2, 2.6), V(0, 0.95, 0.1)], back: [V(-0.35, 1.5, -3.3), V(0, 0.85, 0)], tutu: [V(0.9, 1.0, 2.9), V(0, 0.55, 0)], set: [V(1.5, 1.5, 3.6), V(0, 0.8, 0)], couple: [V(0.9, 1.45, 3.8), V(0, 0.85, 0)], body: [V(1.0, 1.25, 3.3), V(0, 0.6, 0)] }[id === 'tutu' || id === 'mertail' ? 'tutu' : slot];
+    if (id === 'mermaidtail' || pieces?.body === 'mermaidtail') { shot[0].x -= 0.35; shot[0].z += 0.5; shot[1].x -= 0.2; }   // room for the fluke
     cam.position.copy(shot[0]); cam.lookAt(shot[1]);
     r.render(sc, cam);
     const url = r.domElement.toDataURL('image/png');

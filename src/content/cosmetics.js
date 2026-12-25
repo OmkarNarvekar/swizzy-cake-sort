@@ -62,6 +62,8 @@ export const WARDROBE = {
     o('body', 'mummy', 'Mummy wraps', 1300), o('body', 'superhero', 'Superhero suit', 1500), o('body', 'santasuit', 'Santa suit', 1600), o('body', 'piratecoat', 'Pirate coat', 1700),
     o('body', 'vampire', 'Vampire suit', 1800), o('body', 'spacesuit', 'Spacesuit', 2000), o('body', 'tux', 'Tuxedo', 2200), o('body', 'knightarmor', 'Knight armour', 2800),
     o('body', 'groom', 'Wedding suit', 3000), o('body', 'prince', 'Prince outfit', 3500),
+    // mermaid: matches Pixie's
+    o('head', 'coralcrown', 'Coral crown', 1100), o('neck', 'seashell', 'Seashell pendant', 650), o('body', 'mermaidtail', 'Mermaid tail', 2500),
   ],
 };
 
@@ -87,6 +89,7 @@ export const SETS = {
     set('rockstar', 'Rock star', 'mohawk', 'shades', 'spikecollar', 'eguitar'), set('ringmaster', 'Ringmaster', 'ringhat', 'ringstache', 'ringcollar', 'tails'),
     set('astro', 'Astronaut', 'helmet', null, 'spacecollar', 'oxypack'), set('knight', 'Knight', 'knight', null, 'medal', 'shield'),
     set('pharaoh', 'Pharaoh', 'nemes', null, 'usekh', 'royalcape'),
+    set('mermaid', 'Mermaid', 'coralcrown', null, 'seashell', null, 'mermaidtail'),
   ],
 };
 /** Coins still to pay for a set: the unowned pieces at 20% off (0 if you own it all). */
@@ -110,6 +113,7 @@ export const COUPLES = [
   { id: 'sleepover', name: 'Sleepover', pixie: look('pjstars', 'earmuffs', null, null, 'bunnypack'), oreo: look('pjstripes', 'beanie', null, null, null) },
   { id: 'heroes', name: 'Super duo', pixie: look('cheer', null, 'domino', null, 'pcape'), oreo: look('superhero', null, null, null, 'cape') },
   { id: 'winter', name: 'Snow buddies', pixie: look('snowsuit', 'pompom', null, 'pscarf', null), oreo: look('penguin', 'beanie', null, 'scarf', null) },
+  { id: 'mermaids', name: 'Under the sea', pixie: look('mermaidsuit', 'shellcrown', null, null, null), oreo: look('mermaidtail', 'coralcrown', null, 'seashell', null) },
 ];
 /** Coins still to pay for a couple look: both cats' missing pieces at 25% off. */
 export function couplePrice(cp, owned) {
