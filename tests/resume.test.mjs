@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRun, savedRun } from '../src/game/run.js';
 import { defaultSave } from '../src/core/storage.js';
 import { todayKey } from '../src/core/rng.js';
+import { FLAVOUR } from '../src/content/flavours.js';
 
 const easySave = () => { const s = defaultSave(); s.settings.easy = true; return s; };
 const reopen = (save) => JSON.parse(JSON.stringify(save));   // what closing and opening the app does to it
@@ -80,4 +81,33 @@ test('regular games are not saved, and leave a waiting easy board alone', () => 
 test('a damaged saved board is ignored', () => {
   const save = easySave();
   for (const bad of ['{', '{}', 'null', '{"v":1,"cells":[],"tray":[],"lit":[]}']) { save.easyRun = bad; assert.equal(savedRun(save), null); }
+});
+
+test('easy mode has no yellow cakes, however long the run; regular mode keeps them', () => {
+  const seen = (easy) => {
+    const save = defaultSave(); save.settings.easy = easy;
+    const run = createRun({ save, seed: 6 }), out = new Set();
+    run.start();
+    // one new cake joins every few cakes baked: go through every rotation
+    for (run.state.cakes = 0; run.state.cakes < 400; run.state.cakes += 4) { run.useBooster('shuffle'); save.boosters.shuffle = 1; run.tray.forEach((p) => p?.slices.forEach((s) => out.add(s.f))); }
+    return [...out].filter((f) => FLAVOUR[f]?.yellow).sort();
+  };
+  assert.deepEqual(seen(true), []);
+  assert.deepEqual(seen(false), ['lemon', 'mango', 'vanilla']);
+});
+
+test('yellow slices on a board saved earlier become another cake, without changing the puzzle', () => {
+  const save = easySave(), run = createRun({ save, seed: 9 });
+  run.start();
+  const d = JSON.parse(save.easyRun), of = (...fs) => fs.map((f) => ({ f, tag: null }));
+  d.cells[0] = of('mango', 'mango', 'lemon'); d.cells[7] = of('mango', 'strawberry'); d.tray[0] = [{ f: 'lemon', tag: 'letter', li: 2 }];
+  save.easyRun = JSON.stringify(d);
+  const before = new Set([...d.cells, ...d.tray].flatMap((p) => p || []).map((s) => s.f));
+  const back = createRun({ save, resume: savedRun(save) });
+  back.start();
+  const [a, a2, b] = back.board.cells[0].slices.map((s) => s.f);
+  assert.equal(a, a2); assert.notEqual(a, b);
+  assert.deepEqual(back.board.cells[7].slices.map((s) => s.f), [a, 'strawberry']);
+  assert.equal(back.tray[0].slices[0].f, b); assert.equal(back.tray[0].slices[0].li, 2);
+  for (const f of [a, b]) assert.ok(!FLAVOUR[f].yellow && !before.has(f));
 });
