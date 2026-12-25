@@ -17,7 +17,7 @@ test('every item has a builder', () => {
   for (const who of ['pixie', 'oreo']) for (const { id } of WARDROBE[who]) assert.match(src, new RegExp(`\\b${id}:`), `no builder for ${id}`);
 });
 
-test('both cats have a mermaid costume, and a matching look together', () => {
-  for (const who of ['pixie', 'oreo']) assert.ok(setPrice(who, SETS[who].find((s) => s.id === 'mermaid'), {}) > 0);
-  assert.ok(couplePrice(COUPLES.find((c) => c.id === 'mermaids'), {}) > 0);
+test('both cats have mermaid, cyborg and AI wedding costumes, and matching looks', () => {
+  for (const id of ['mermaid', 'cyborg', 'aiwedding']) for (const who of ['pixie', 'oreo']) assert.ok(setPrice(who, SETS[who].find((s) => s.id === id), {}) > 0);
+  for (const id of ['mermaids', 'synthetics', 'aiwedding']) assert.ok(couplePrice(COUPLES.find((c) => c.id === id), {}) > 0);
 });

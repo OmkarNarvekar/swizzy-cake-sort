@@ -33,6 +33,9 @@ export const WARDROBE = {
     o('body', 'mermaidsuit', 'Mermaid suit', 1800), o('body', 'pastrosuit', 'Pink spacesuit', 2000), o('body', 'gown_ice', 'Ice-queen gown', 2500), o('body', 'gown_pink', 'Princess gown', 3000),
     o('body', 'wedding', 'Wedding dress', 4000),
     o('head', 'psanta', 'Holly Santa hat', 600), o('head', 'veil', 'Bridal veil', 1500),
+    // synthetics and the AI wedding
+    o('head', 'pcyberplate', 'Cyborg faceplate', 1200), o('body', 'pcyborg', 'Cyborg body', 2600),
+    o('head', 'phoenixcrown', 'Phoenix crown', 1600), o('back', 'agenthalo', 'Halo of 17 agents', 1200), o('body', 'aibride', 'Red wedding robe', 3000),
   ],
   oreo: [
     o('head', 'party', 'Party hat', 300), o('head', 'cap', 'Baseball cap', 350), o('head', 'beanie', 'Beanie', 400), o('head', 'santa', 'Santa hat', 600),
@@ -64,6 +67,9 @@ export const WARDROBE = {
     o('body', 'groom', 'Wedding suit', 3000), o('body', 'prince', 'Prince outfit', 3500),
     // mermaid: matches Pixie's
     o('head', 'coralcrown', 'Coral crown', 1100), o('neck', 'seashell', 'Seashell pendant', 650), o('body', 'mermaidtail', 'Mermaid tail', 2500),
+    // synthetics and the AI wedding
+    o('head', 'cyberplate', 'Cyborg faceplate', 1200), o('body', 'cyborg', 'Cyborg body', 2600),
+    o('head', 'groomhat', 'Red groom hat', 1600), o('back', 'agenthalo', 'Halo of 17 agents', 1200), o('body', 'aigroom', 'Red wedding robe', 3000),
   ],
 };
 
@@ -79,6 +85,7 @@ export const SETS = {
     set('ringmistress', 'Ringmistress', 'pringhat', 'cheeks', 'pringcollar', 'ptails'), set('angel', 'Angel', 'halo', null, 'pearls', 'angel'),
     set('pastro', 'Astronaut', 'phelmet', null, 'pspacecollar', 'poxypack'), set('mermaid', 'Mermaid', 'shellcrown', null, 'shellnecklace', 'mertail'),
     set('unicorn', 'Unicorn dream', 'unicorn', 'stars', 'ruff', 'butterfly'), set('princess', 'Princess', 'princess', null, 'pearls', 'royalcape'),
+    set('cyborg', 'Cyborg', 'pcyberplate', null, null, null, 'pcyborg'), set('aiwedding', 'AI wedding', 'phoenixcrown', null, null, 'agenthalo', 'aibride'),
   ],
   oreo: [
     set('baseball', 'Baseball star', 'cap', 'eyeblack', null, 'bat'), set('sailor', 'Sailor', 'sailor', null, 'anchorbib', 'lifering'),
@@ -90,6 +97,7 @@ export const SETS = {
     set('astro', 'Astronaut', 'helmet', null, 'spacecollar', 'oxypack'), set('knight', 'Knight', 'knight', null, 'medal', 'shield'),
     set('pharaoh', 'Pharaoh', 'nemes', null, 'usekh', 'royalcape'),
     set('mermaid', 'Mermaid', 'coralcrown', null, 'seashell', null, 'mermaidtail'),
+    set('cyborg', 'Cyborg', 'cyberplate', null, null, null, 'cyborg'), set('aiwedding', 'AI wedding', 'groomhat', null, null, 'agenthalo', 'aigroom'),
   ],
 };
 /** Coins still to pay for a set: the unowned pieces at 20% off (0 if you own it all). */
@@ -114,6 +122,8 @@ export const COUPLES = [
   { id: 'heroes', name: 'Super duo', pixie: look('cheer', null, 'domino', null, 'pcape'), oreo: look('superhero', null, null, null, 'cape') },
   { id: 'winter', name: 'Snow buddies', pixie: look('snowsuit', 'pompom', null, 'pscarf', null), oreo: look('penguin', 'beanie', null, 'scarf', null) },
   { id: 'mermaids', name: 'Under the sea', pixie: look('mermaidsuit', 'shellcrown', null, null, null), oreo: look('mermaidtail', 'coralcrown', null, 'seashell', null) },
+  { id: 'synthetics', name: 'Synthetics', pixie: look('pcyborg', 'pcyberplate', null, null, null), oreo: look('cyborg', 'cyberplate', null, null, null) },
+  { id: 'aiwedding', name: 'AI wedding', pixie: look('aibride', 'phoenixcrown', null, null, 'agenthalo'), oreo: look('aigroom', 'groomhat', null, null, 'agenthalo') },
 ];
 /** Coins still to pay for a couple look: both cats' missing pieces at 25% off. */
 export function couplePrice(cp, owned) {

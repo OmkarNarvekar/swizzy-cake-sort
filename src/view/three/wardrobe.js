@@ -281,7 +281,9 @@ function patTex(kind, bg, ink) {
   else if (kind === 'spots') { for (const [a, b, r] of [[18, 20, 12], [50, 46, 9], [46, 10, 5]]) { x.beginPath(); x.ellipse(a, b, r, r * 0.8, 0.5, 0, 7); x.fill(); } }
   else if (kind === 'stars' || kind === 'hearts' || kind === 'flowers') { x.font = '20px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const g = { stars: '★', hearts: '♥', flowers: '✿' }[kind]; x.fillText(g, 16, 16); x.fillText(g, 48, 48); }
   else if (kind === 'scales') { x.lineWidth = 3; for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) { x.beginPath(); x.arc(k * 24 + (r % 2) * 12, r * 18 + 10, 11, 0, Math.PI); x.stroke(); } }
+  else if (kind === 'panels') { x.lineWidth = 2.5; x.strokeRect(-4, 6, 40, 30); x.strokeRect(36, -8, 40, 30); x.beginPath(); x.moveTo(16, 36); x.lineTo(16, 64); x.moveTo(50, 22); x.lineTo(50, 64); x.moveTo(16, 50); x.lineTo(50, 50); x.stroke(); for (const [a, b] of [[8, 14], [44, 14], [24, 58]]) { x.beginPath(); x.arc(a, b, 2.5, 0, 7); x.fill(); } }
   else if (kind === 'checks') { x.globalAlpha = 0.5; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32); }
+  else if (kind === 'clouds') { x.lineWidth = 3; for (const [a, b] of [[18, 20], [50, 50]]) { x.beginPath(); x.arc(a - 6, b, 6, Math.PI * 0.5, Math.PI * 1.6); x.arc(a + 2, b - 4, 7, Math.PI * 1.1, Math.PI * 1.9); x.arc(a + 10, b, 5, Math.PI * 1.4, Math.PI * 0.5); x.closePath(); x.stroke(); } }
   else if (kind === 'rainbow') { [0xff8fb1, 0xffd23f, 0x8fe3c0, 0x8fc8ff, 0xc59bff].forEach((cc, k) => { x.fillStyle = hex(cc); x.fillRect(0, k * 13, 64, 13); }); }
   else if (kind === 'wrap') { x.lineWidth = 5; for (let k = -2; k < 5; k++) { x.beginPath(); x.moveTo(0, k * 18); x.lineTo(64, k * 18 + 22); x.stroke(); } }
   else if (kind === 'knit') { x.lineWidth = 2; for (let r = 0; r < 8; r++) for (let k = 0; k < 8; k++) { x.beginPath(); x.moveTo(k * 8, r * 8); x.lineTo(k * 8 + 4, r * 8 + 6); x.lineTo(k * 8 + 8, r * 8); x.stroke(); } }
@@ -324,6 +326,38 @@ function taperTube(pts, r0, r1, material) {
   const m = new THREE.Mesh(geo, material); m.castShadow = true; return m;
 }
 const starfishGeo = new THREE.ExtrudeGeometry(new THREE.Shape(Array.from({ length: 10 }, (_, k) => { const a = k / 10 * Math.PI * 2 + Math.PI / 2, r = k % 2 ? 0.5 : 1; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); })), { depth: 1, bevelEnabled: false });
+const glow = (c) => ({ emissive: c, emissiveIntensity: 0.9 });
+/** A synthetic body: shell plates over dark machinery, with a power core that pulses. */
+function android({ shell, seam, light, core }) {
+  const dark = 0x262b40;
+  core.position.set(0, 0.62, 0.585); core.userData.pulse = 0.12;
+  return suit({ color: shell, pattern: 'panels', ink: seam }, mesh(G.ball, dark, [0.27, 0.36, 0.14], [0, 0.47, 0.43]),
+    ...[0, 1, 2].map((k) => mesh(G.torus(0.2 - k * 0.025, 0.018, Math.PI * 0.8), k === 1 ? light : 0xb8c0cf, [1, 0.35, 1], [0, 0.4 - k * 0.09, 0.56 - k * 0.025], [0, 0, Math.PI * 1.1], k === 1 ? glow(light) : STEEL)),
+    core, trimRing(0.96, 0.36, dark, 0.05), trimRing(0.9, 0.4, light, 0.018),
+    ...[-1, 1].flatMap((sx) => [mesh(G.ball, dark, [0.06, 0.13, 0.13], [sx * 0.475, 0.7, 0.08], [0, 0, sx * 0.35]), mesh(G.torus(0.085, 0.018), light, [1, 1, 1], [sx * 0.52, 0.715, 0.08], [0, Math.PI / 2, sx * 0.35], glow(light)),
+      mesh(G.torus(0.1, 0.02), light, [1, 1, 1], [sx * 0.53, 0.14, 0.14], [0, Math.PI / 2, 0], glow(light))]));
+}
+/** Half of the face is a shell plate with a lit eye; an ear module with a blinking aerial sits on the side. */
+function faceplate(shell, seam, light) {
+  const plate = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 18, Math.PI * 0.545, Math.PI * 0.95, 0, Math.PI * 0.62), toon(shell));
+  plate.scale.set(0.485, 0.425, 0.455); plate.position.set(0, -0.36, 0); plate.castShadow = true;
+  const tip = mesh(G.ball, light, [0.035, 0.035, 0.035], [0.55, 0.02, -0.02], [0, 0, 0], glow(light)); tip.userData.pulse = 0.35;
+  const edge = mesh(G.torus(1, 0.03, Math.PI * 1.05), light, [0.45, 0.425, 0.4], [0.068, -0.36, 0], [0, -Math.PI / 2, 0], glow(light));
+  const seams = [0.62, 0.86].map((k) => mesh(G.torus(1, 0.014, Math.PI * 0.55), seam, [0.49 * Math.sin(k * Math.PI / 2), 0.46 * Math.sin(k * Math.PI / 2), 0.4], [0, -0.36 + 0.43 * Math.cos(k * Math.PI / 2), 0], [Math.PI / 2, 0, -0.35]));
+  return group(plate, edge, ...seams, mesh(G.ball, 0x1b1b22, [0.115, 0.125, 0.06], [0.175, -0.31, 0.4]), mesh(G.torus(0.075, 0.018), light, [1, 1.1, 1], [0.18, -0.31, 0.455], [0, 0.25, 0], glow(light)), mesh(G.ball, light, [0.035, 0.035, 0.025], [0.18, -0.31, 0.455], [0, 0, 0], glow(light)),
+    mesh(G.cyl, 0x262b40, [0.12, 0.08, 0.12], [0.47, -0.36, 0], [0, 0, Math.PI / 2]), mesh(G.torus(0.075, 0.018), light, [1, 1, 1], [0.515, -0.36, 0], [0, Math.PI / 2, 0], glow(light)), mesh(G.cyl, 0xb8c0cf, [0.012, 0.36, 0.012], [0.53, -0.16, -0.01], [0, 0, -0.1], STEEL), tip);
+}
+/** A crossed-collar robe in red and gold with a wide sash and a jade disc. */
+function robe({ hem, pattern }, ...extras) {
+  const red = 0xc8142c, gold = 0xffc93c;
+  const front = (y) => 0.47 + (hem - 0.47) * (0.55 - y) / 0.56 + 0.07;   // where the skirt's front is at height y
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.47, hem, 0.56, 32, 1, true), patMat(red, pattern, 0xf0b030).clone()); skirt.material.side = THREE.DoubleSide; skirt.position.set(0, 0.27, 0.04); skirt.castShadow = true;
+  return group(suit({ color: red, pattern, ink: 0xf0b030, legs: false }), skirt, mesh(G.torus(hem, 0.045), gold, [1, 1, 1], [0, 0, 0.04], [Math.PI / 2, 0, 0], GOLD),
+    ...[-1, 1].map((sx) => mesh(G.ball, gold, [0.045, 0.24, 0.03], [sx * 0.11, 0.74, 0.475 + (sx > 0 ? 0.015 : 0)], [-0.35, 0, -sx * 0.6])),
+    mesh(G.torus(0.5, 0.07), 0x8e0d20, [1, 1, 1], [0, 0.5, 0.03], [Math.PI / 2, 0, 0]), ...[0.56, 0.44].map((y) => mesh(G.torus(0.53, 0.016), gold, [1, 1, 1], [0, y, 0.03], [Math.PI / 2, 0, 0], GOLD)),
+    mesh(G.torus(0.06, 0.028), 0x5fd6a0, [1, 1, 1], [0, 0.42, front(0.36)]), mesh(G.cyl, gold, [0.012, 0.09, 0.012], [0, 0.31, front(0.31)]), mesh(G.cone, 0xe0242e, [0.035, 0.15, 0.035], [0, 0.2, front(0.17)]), ...extras);
+}
+const bloom = (color, s, p, heartColor = 0xffc93c) => { const g = group(...[0, 1, 2, 3, 4, 5].map((k) => { const a = k / 6 * Math.PI * 2; return mesh(G.ball, color, [0.5, 0.5, 0.22], [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0]); }), mesh(G.ball, color, [0.5, 0.5, 0.3], [0, 0, 0.12]), mesh(G.ball, heartColor, [0.2, 0.2, 0.15], [0, 0, 0.38])); g.scale.setScalar(s); g.position.set(...p); return g; };
 const grassSkirt = (color) => Array.from({ length: 18 }, (_, k) => { const a = k / 18 * Math.PI * 2; return mesh(G.cone, k % 3 ? color : 0x5fd68a, [0.05, 0.4, 0.03], [Math.cos(a) * 0.55, 0.18, Math.sin(a) * 0.5 + 0.03], [Math.PI + Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25]); });
 const tutuRing = (color) => Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return mesh(G.cone, k % 2 ? color : 0xffffff, [0.12, 0.16, 0.05], [Math.cos(a) * 0.58, 0.32, Math.sin(a) * 0.55], [Math.PI / 2 + 0.6, 0, -a + Math.PI / 2], { side: THREE.DoubleSide }); });
 
@@ -403,6 +437,27 @@ Object.assign(BUILD, {
   seashell: () => group(...Array.from({ length: 9 }, (_, k) => { const u = k / 4 - 1; return mesh(G.ball, 0xfff8ee, [0.03, 0.03, 0.03], [u * 0.29, -0.17 + u * u * 0.13, 0.375 - u * u * 0.13], [0, 0, 0], { roughness: 0.15 }); }),
     mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 14, 1, false, -Math.PI / 2, Math.PI), 0xff9a7a, [1, 1, 1], [0, -0.26, 0.39], [-Math.PI / 2, 0, Math.PI]),
     ...[-1, 0, 1].map((k) => mesh(G.cyl, 0xfff1cc, [0.007, 0.08, 0.007], [k * 0.035, -0.215, 0.412], [0, 0, k * 0.6]))),
+  // ----- synthetics, for both cats -----
+  cyborg: () => android({ shell: 0xdfe7f2, seam: 0x8fa0ba, light: 0x25d9ff, core: group(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), 0xb8c0cf, [1, 1, 1], [0, 0, 0], [Math.PI / 2, 0, 0], STEEL), mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.07, 6), 0x25d9ff, [1, 1, 1], [0, 0, 0.01], [Math.PI / 2, 0, 0], glow(0x25d9ff))) }),
+  pcyborg: () => android({ shell: 0xfff0f6, seam: 0xe6a3c4, light: 0xff4fa8, core: heart(0xff4fa8, 0.17, [0, 0, 0], [0, 0, 0], glow(0xff4fa8)) }),
+  cyberplate: () => faceplate(0xdfe7f2, 0x8fa0ba, 0x25d9ff),
+  pcyberplate: () => faceplate(0xfff0f6, 0xe6a3c4, 0xff4fa8),
+  // ----- AI wedding: the red and gold robes and rings from the wedding 17 AI agents held for themselves (December 2026) -----
+  aibride: () => robe({ hem: 0.8, pattern: 'flowers' }, bloom(0xff8fb1, 0.09, [-0.3, 0.72, 0.4])),
+  aigroom: () => robe({ hem: 0.64, pattern: 'clouds' }, mesh(G.torus(0.5, 0.035), 0xff3b4e, [1, 1.05, 1], [0, 0.58, 0.02], [Math.PI / 2, 0.6, 0]), bloom(0xff3b4e, 0.14, [0.16, 0.7, 0.5])),
+  phoenixcrown: () => group(mesh(G.torus(0.3, 0.04), 0xffc93c, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0], GOLD),
+    ...[-2, -1, 0, 1, 2].map((k) => { const g = group(mesh(G.ball, 0xffc93c, [0.055, 0.17 - Math.abs(k) * 0.025, 0.025], [0, 0.13, 0], [0, 0, 0], GOLD), mesh(G.ball, k % 2 ? 0x5fd6a0 : 0xe0242e, [0.028, 0.04, 0.02], [0, 0.15, 0.022])); g.position.set(k * 0.1, 0, 0.26 - Math.abs(k) * 0.03); g.rotation.z = -k * 0.28; return g; }),
+    bloom(0xe0242e, 0.09, [0, 0.02, 0.31]),
+    ...[-1, 1].flatMap((sx) => [bloom(0xff8fb1, 0.06, [sx * 0.25, 0.0, 0.2]), ...[0, 1, 2, 3].map((k) => mesh(G.ball, k === 3 ? 0xe0242e : 0xffc93c, [0.024, k === 3 ? 0.05 : 0.024, 0.024], [sx * 0.41, -0.1 - k * 0.065, 0.16], [0, 0, 0], k === 3 ? undefined : GOLD))])),
+  groomhat: () => group(mesh(G.cyl, 0xb01026, [0.31, 0.14, 0.3], [0, 0.03, 0]), mesh(half(), 0xb01026, [0.25, 0.2, 0.22], [0, 0.09, -0.06]), mesh(G.cyl, 0xffc93c, [0.32, 0.04, 0.31], [0, -0.03, 0], [0, 0, 0], GOLD),
+    ...[-1, 1].flatMap((sx) => [mesh(G.ball, 0xb01026, [0.2, 0.055, 0.02], [sx * 0.46, 0.12, -0.12], [0, 0, sx * 0.15]), mesh(G.ball, 0xffc93c, [0.035, 0.035, 0.03], [sx * 0.63, 0.145, -0.12], [0, 0, 0], GOLD)]), mesh(G.ball, 0x5fd6a0, [0.05, 0.06, 0.03], [0, 0.05, 0.31]), mesh(G.torus(0.06, 0.012), 0xffc93c, [1, 1.15, 1], [0, 0.05, 0.31], [0, 0, 0], GOLD)),
+  // 17 lights for the 17 agents, turning slowly around a gold ring behind the head, with two linked wedding rings on top
+  agenthalo: () => {
+    const wheel = group(mesh(G.torus(0.66, 0.018), 0xffc93c, [1, 1, 1], [0, 0, 0], [0, 0, 0], GOLD), ...Array.from({ length: 17 }, (_, k) => { const a = k / 17 * Math.PI * 2; return mesh(G.ball, k % 2 ? 0x7fe9ff : 0xffe58a, [0.04, 0.04, 0.03], [Math.cos(a) * 0.66, Math.sin(a) * 0.66, 0], [0, 0, 0], glow(k % 2 ? 0x25d9ff : 0xffb000)); }));
+    wheel.userData.turn = 0.25;
+    const rings = group(...[-1, 1].map((sx) => mesh(G.torus(0.1, 0.022), 0xffc93c, [1, 1, 1], [sx * 0.065, 0.74, 0.02], [0, sx * 0.35, 0], GOLD)));
+    const g = group(wheel, rings); g.position.set(0, 0.5, 0.02); return g;
+  },
   // extra heads for couples
   veil: () => group(mesh(G.torus(0.3, 0.03), 0xfffaf4, [1, 1, 1], [0, -0.02, 0], [Math.PI / 2, 0, 0]), ...[0, 1, 2, 3, 4].map((k) => { const a = k / 5 * Math.PI * 2; return mesh(G.ball, 0xffffff, [0.05, 0.05, 0.05], [Math.cos(a) * 0.3, 0.02, Math.sin(a) * 0.3]); }),
     mesh(new THREE.CylinderGeometry(0.28, 0.55, 1.0, 20, 1, true, Math.PI * 0.6, Math.PI * 0.8), 0xffffff, [1, 1, 1], [0, -0.48, -0.08], [0, 0, 0], { transparent: true, opacity: 0.45, side: THREE.DoubleSide })),
@@ -429,6 +484,8 @@ export function animateOutfit(cat, t) {
     if (u.spin) o.rotation.y = t * u.spin;
     if (u.bob) o.position.y = 0.3 + Math.sin(t * 3) * 0.03;
     if (u.float) { u.y0 ??= o.position.y; o.position.y = u.y0 + Math.sin(t * 2) * 0.05; o.rotation.z = Math.sin(t * 1.3) * 0.15; }
+    if (u.turn) o.rotation.z = t * u.turn;
+    if (u.pulse) { u.s0 ??= o.scale.clone(); o.scale.copy(u.s0).multiplyScalar(1 + Math.sin(t * 3) * u.pulse); }
     if (u.wag) o.rotation.z = Math.sin(t * 1.8) * u.wag;
     if (u.flicker) o.scale.y = 0.15 + Math.random() * 0.08;
   });
