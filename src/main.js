@@ -179,6 +179,7 @@ async function startRun(mode, resume = null) {
   run = createRun({ save, mode, resume, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
   hud.reset(save, run.bestSoFar());
   overShown = false;
+  save.easyOpen = run.state.easy && mode === 'endless';
   show('game');
   await play(run.start());
 }
@@ -222,6 +223,7 @@ function previewSummary() {
 function endRun(finish) {
   if (finish && run && !run.state.over) finishRun();
   run = null;
+  save.easyOpen = false; persist();
   view.reset();
   show('menu');
 }
@@ -291,13 +293,13 @@ attachInput(stage, {
     const over = view.overRiver();
     hud.tossHint(over || Array.isArray(dragging) ? view.riverPos() : null, over);
   },
-  up() {
-    if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved) { view.poke(d.x0, d.y0); petCat(view.lastPet); } return; }
+  up(x, y, cancelled) {
+    if (screen === 'dress' && dressPtr) { const d = dressPtr; dressPtr = null; if (!d.moved && !cancelled) { view.poke(d.x0, d.y0); petCat(view.lastPet); } return; }
     if (dragging == null) return;
     const src = dragging; dragging = null;
     hud.tossHint(null);
     const toss = view.overRiver(), cell = view.endDrag();
-    const beats = !run ? null : toss ? run.toss(src) : cell ? run.tryPlace(src, cell[0], cell[1]) : null;
+    const beats = !run || cancelled ? null : toss ? run.toss(src) : cell ? run.tryPlace(src, cell[0], cell[1]) : null;
     if (beats) play(beats); else view.dropBack(src);
   },
 });
@@ -318,7 +320,9 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-show('menu');
+// iPhones and iPads often close the page behind her back once she's on the Home Screen: carry on where she was.
+const left = save.easyOpen ? savedRun(save) : null;
+if (left) { birthdayGift(); startRun('endless', left); } else show('menu');
 window.__swizzy = { view, get save() { return save; }, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');
 window.addEventListener('resize', () => { if (screen === 'game') { const i = hud.insets(); view.setInsets(i.top, i.bottom); } if (screen === 'dress') view.setInsets(dress.topHeight() + 40, dress.sheetHeight() + 30); });
@@ -338,6 +342,7 @@ function syncTabs() {
 }
 window.addEventListener('storage', syncTabs);
 window.addEventListener('pageshow', syncTabs);
+window.addEventListener('pagehide', persist);
 document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) persist(); else syncTabs(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
