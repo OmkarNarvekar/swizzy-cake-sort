@@ -1609,7 +1609,6 @@ export class ThreeView {
       obj.scale.setScalar(Math.max(0.01, 1 - k));
       obj.rotation.z = calm ? 0 : Math.sin(k * 9) * 0.25;
     } }).then(() => { this.scene.remove(obj); sfx.play('bubble'); });
-    wait(0.45).then(() => sfx.play('honk'));
     await wait(0.15);
   }
   /** A white ring spreading on the water. */
