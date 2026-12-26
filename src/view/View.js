@@ -8,7 +8,7 @@
  * @property {(beat: object) => Promise<void>} beat      animate one beat (resume/place/transfer/complete/clear/toss/wild/egg/letter/fever/smash/swap/tray/state/over)
  * @property {(beats: object[]) => Promise<void>} play
  * @property {(x:number, y:number) => number|null} trayHit      screen px -> tray slot
- * @property {(src:number|[number,number], canToss?:boolean) => boolean} startDrag   src: tray slot, or a board cell (only good for tossing)
+ * @property {(src:number|[number,number]) => boolean} startDrag   src: tray slot, or a board cell (only good for tossing)
  * @property {(x:number, y:number) => void} dragTo
  * @property {() => ([number,number]|null)} endDrag              cell under the dragged plate
  * @property {(src:number|[number,number]) => void} dropBack

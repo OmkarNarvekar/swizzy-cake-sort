@@ -187,6 +187,21 @@ const SOUNDS = {
   whee: () => tone({ type: 'sine', f0: 500, f1: 1600, dur: 0.4, vol: 0.12 }),
   dizzy: () => { for (let k = 0; k < 4; k++) tone({ type: 'sine', f0: 1200 - k * 120, f1: 1400 - k * 120, t: k * 0.09, dur: 0.08, vol: 0.06 }); },
   splash: () => { noise({ dur: 0.35, vol: 0.2, f: 1500, f1: 400, q: 0.7 }); },
+  // A plate dropped in the river: the plop, the hollow bloop of the air it drags under, a sheet of spray, then drops raining back.
+  plunge: () => {
+    const v = 0.92 + Math.random() * 0.16;   // no two sound quite the same
+    tone({ f0: 210 * v, f1: 62, dur: 0.16, vol: 0.42 });
+    noise({ dur: 0.09, vol: 0.32, f: 1100, f1: 350, type: 'lowpass' });
+    tone({ f0: 230 * v, f1: 820 * v, t: 0.07, dur: 0.17, vol: 0.3, attack: 0.03 });
+    tone({ f0: 330 * v, f1: 1150 * v, t: 0.2, dur: 0.11, vol: 0.13, attack: 0.02 });
+    noise({ t: 0.02, dur: 0.5, vol: 0.26, f: 3400, f1: 900, q: 0.6 });
+    noise({ t: 0.05, dur: 0.42, vol: 0.07, f: 5500, type: 'highpass' });
+    noise({ t: 0.16, dur: 0.55, vol: 0.16, f: 750, f1: 260, q: 0.8 });
+    for (let k = 0; k < 11; k++) {
+      const t = 0.2 + k * 0.065 + Math.random() * 0.05, f = 700 + Math.random() * 1300;
+      tone({ f0: f, f1: f * 1.7, t, dur: 0.035 + Math.random() * 0.03, vol: 0.085 * (1 - k / 13) });
+    }
+  },
   bubble: () => tone({ type: 'sine', f0: 400 + Math.random() * 300, f1: 1200, dur: 0.07, vol: 0.12 }),
   // sing: a little meow melody, notes as semitone offsets
   sing: ({ p = 1, notes = [0, 4, 7, 12] } = {}) => notes.forEach((n, k) => tone({ type: 'sawtooth', f0: 520 * p * Math.pow(2, n / 12), f1: 560 * p * Math.pow(2, n / 12), t: k * 0.2, dur: 0.18, vol: 0.09, filter: { type: 'bandpass', f: 1300 * p, q: 3 } })),
