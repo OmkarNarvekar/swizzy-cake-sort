@@ -1,31 +1,34 @@
-// Scratch Cakes: rub off the icing with a finger. Three of a kind wins.
+// Scratch Cakes: rub off the icing with a finger. Three of a kind wins, and any three cats count.
 // The icing is a canvas of its own; whatever is rubbed away falls off as crumbs.
 import { h, coinIco } from '../dom.js';
 import { icon } from '../icons.js';
 import { sfx } from '../../core/audio.js';
 import { btn, cat } from '../casino/kit.js';
 import { CELLAR } from '../../content/cellar.js';
-import { printCard } from '../../game/cellar/rules.js';
+import { alike, printCard, scratchHopes } from '../../game/cellar/rules.js';
 import { iconImage } from './art.js';
 import { CONFETTI, FONT, INK, clamp, coin, createStage, glow, inCubic, lerp, rand, rays, spotlight, wobble } from './engine.js';
 import { createGame, label, xText } from './kit.js';
 import { drawHead } from './puppets.js';
 
-const PIC = { paw: () => icon('paw', 46), cake: () => icon('cake', 46), swan: () => icon('swan', 46), coin: coinIco, pixie: () => cat('pixie'), oreo: () => cat('oreo') };
+const PIC = { paw: () => icon('paw', 46), cake: () => icon('cake', 46), swan: () => icon('swan', 46), coin: coinIco, cats: () => h('span', { class: 'sc-mix' }, cat('oreo'), cat('pixie')), pixie: () => cat('pixie'), oreo: () => cat('oreo') };
 const W = 360, SIZE = 480, CELL = SIZE / 3, BRUSH = 34, GRID = 6;   // icing pixels; GRID x GRID sample points per square
 const ICING = ['#ff8fb1', '#ffa9c4', '#ffc4d6', '#ffe066', '#8fd3ff'];
 
 /** One picture, about `s` wide, centred on 0,0. */
 function drawPic(x, id, s) {
+  if (id === 'cats') { for (const [who, k] of [['pixie', 1], ['oreo', -1]]) { x.save(); x.translate(k * s * 0.3, k * s * -0.06); drawPic(x, who, s * 0.72); x.restore(); } return; }
   if (id === 'coin') return coin(x, 0, 0, s * 0.42);
   if (id === 'oreo' || id === 'pixie') { x.save(); x.translate(0, s * 0.06); x.scale(s / 132, s / 132); drawHead(x, id, { eyes: 'happy', mouth: 'grin' }); x.restore(); return; }
   const p = iconImage(id); if (p.ready) x.drawImage(p.im, -s / 2, -s / 2, s, s);
 }
 
 export function createScratch(ctx) {
-  const t = createGame(ctx, { id: 'scratch', title: 'Scratch Cakes', help: [
+  const t = createGame(ctx, { id: 'scratch', title: 'Scratch Cakes', min: CELLAR.scratchMin, help: [
     'Rub the icing off all nine squares. Three matching pictures win the prize shown beside them.',
-    'There is only ever one winning picture on a card, and about 2 cards in 5 win something.',
+    'Any three cats win too, in any mix of Oreo and Pixie. Three of the same cat win a lot more.',
+    `A card costs at least ${CELLAR.scratchMin.toLocaleString('en-US')} coins.`,
+    'There is only ever one winning three on a card, and about 2 cards in 5 win something.',
     'In a hurry? “Wipe it all” clears the rest for you.',
   ] });
   const prizes = h('div', { class: 'sc-prizes' }, ...[...CELLAR.scratch].reverse().map((s) => h('span', { 'data-id': s.id }, PIC[s.id](), xText(s.x))));
@@ -90,12 +93,12 @@ export function createScratch(ctx) {
   function reveal(i) {
     if (open[i]) return;
     open[i] = true; bare(i);
-    const mates = print.cells.map((id, j) => j).filter((j) => open[j] && print.cells[j] === print.cells[i]), at = cellAt(i), left = open.filter((o) => !o).length;
+    const mates = print.cells.map((id, j) => j).filter((j) => open[j] && alike(print.cells[j], print.cells[i])), at = cellAt(i), left = open.filter((o) => !o).length;
     squares[i].pop.at = 0.2; squares[i].pop.v = 6; card.tilt.v += ((i % 3) - 1) * 0.35; card.sq.v += 1;
     sfx.play('hop', { i: mates.length * 2 }); sfx.play('munch');
     S.puff(13, at, { kind: 'crumb', v: 190, g: 700, r: 5.5, life: 0.8, cols: ICING });
     S.ring(at, side() / 6, '#ffffffcc', 0.3);
-    if (mates.length === 2) { mates.forEach((j) => { squares[j].pair = 1; squares[j].pop.v = 5; }); prizes.querySelector(`[data-id=${print.cells[i]}]`)?.classList.add('near'); }
+    if (mates.length === 2) { mates.forEach((j) => { squares[j].pair = 1; squares[j].pop.v = 5; }); for (const id of scratchHopes(...mates.map((j) => print.cells[j]))) prizes.querySelector(`[data-id=${id}]`).classList.add('near'); }
     // the last square always gets the same held breath, whatever is under it
     if (!left) finish(i);
     else if (left === 1) { const k = open.indexOf(false), p = cellAt(k); t.say('One square left…'); S.focus(1.22, p.x, p.y, 4); sfx.play('almost'); }
@@ -151,7 +154,7 @@ export function createScratch(ctx) {
     S.slow(0.5); S.focus(1.3, p.x, p.y, 12); S.hitStop(0.08);
     await S.run(0.26); S.slow(1); S.focus();
     if (won) {
-      const three = print.cells.map((id, i) => i).filter((i) => print.cells[i] === won);
+      const three = print.cells.map((id, i) => i).filter((i) => alike(print.cells[i], won));
       await S.run(0.12);
       for (const [n, i] of three.entries()) { squares[i].win = 1; squares[i].pop.v = 9; S.ring(cellAt(i), 62, '#ffe066', 0.45); S.puff(7, cellAt(i), { kind: 'star', v: 190, g: 0, r: 8, life: 0.5, cols: ['#ffe066', '#fff'] }); S.jolt(3 + n * 2); sfx.play('hop', { i: 3 + n * 3 }); await S.run(0.17); }
       [...prizes.children].forEach((q) => { q.classList.remove('near'); q.classList.toggle('on', q.dataset.id === won); });
@@ -160,7 +163,7 @@ export function createScratch(ctx) {
       prize = { id: won, k: 0, sq: 0 }; S.hitStop(0.06); S.jolt(print.x >= 5 ? 14 : 8); sfx.play('tada');
       S.confetti(mid(), print.x >= 5 ? 90 : 34, { up: false, v: 420 }); S.ring(mid(), 170, '#fff', 0.5);
       S.shout(xText(print.x), W / 2, H / 2 + 74, { size: print.x >= 5 ? 68 : 50, life: 2.2, front: true, tilt: -0.05 });
-      r.reveal(`Three of a kind! ${ctx.outcome(r)}`);
+      r.reveal(`${won === 'cats' ? 'Three cats!' : 'Three of a kind!'} ${ctx.outcome(r)}`);
       await S.run(0.5, (k) => { prize.k = k; }, S.ease.outBack);
     } else {
       [...prizes.children].forEach((q) => q.classList.remove('near'));
@@ -209,7 +212,7 @@ export function createScratch(ctx) {
     }
   }
   function over(x) { spotlight(x, W, H, W / 2, H / 2, H * 0.5, clamp((S.zoom - 1.03) * 2.6, 0, 0.6)); }
-  function update() { wipe.disabled = !bet || busy || wiping; buy.disabled = !!bet || busy; buy.replaceChildren(...(bet ? ['Scratch away!'] : label('New card', ctx.chip))); }
+  function update() { wipe.disabled = !bet || busy || wiping; buy.disabled = !!bet || busy; buy.replaceChildren(...(bet ? ['Scratch away!'] : label('New card', t.chip()))); }
   ice(true);
   t.say('Tap the card to buy it.');
   return { ...t, refresh: () => { t.refresh(); update(); if (t.shown) S.start(() => t.shown); }, waiting: () => !!bet, leave() { if (!wiping) lastPt = null; } };

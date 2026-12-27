@@ -45,8 +45,8 @@ export function createCellar(root, { getSave, persist, onBack }) {
     jar: () => jarShown ?? getSave().cellar.jar,
     /** Puts the chosen chip on the table. Returns the bet, or 0 if the purse can't cover it. */
     bet(t) {
-      const n = ctx.chip;
-      if (ctx.purse() < n || !stake(getSave(), n)) { t.say('That chip is more than you have. Pick a smaller one.'); sfx.play('clear'); return 0; }
+      const n = t.chip();
+      if (ctx.purse() < n || !stake(getSave(), n)) { t.say(n > t.min ? 'That chip is more than you have. Pick a smaller one.' : `You need ${fmt(n)} 🪙 to play this one.`); sfx.play('clear'); return 0; }
       persist(); ctx.refresh();
       return n;
     },

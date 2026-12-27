@@ -649,7 +649,9 @@ body.comic .club-tile, body.comic .felt, body.comic .river, body.comic .curtain,
 .a-guess .cloche { width: 78px; height: 58px; } .a-claw .toy { width: 48px; height: 50px; } .a-box .bx { width: 54px; height: 54px; }
 
 /* Scratch Cakes */
-.sc-prizes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.t-scratch .cas-chips { justify-content: center; gap: 22px; }
+.sc-mix { display: flex; } .sc-mix > * + * { margin-left: -9px; }
+.sc-prizes { display: grid; grid-template-columns: repeat(3, 1fr) 1.35fr repeat(3, 1fr); gap: 5px; }
 .sc-prizes span[data-id] { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 5px 0; border-radius: 12px; background: #00000038; font: 900 13px/1 var(--font); }
 .sc-prizes .uico, .sc-prizes .cas-cat, .sc-prizes .coin-ico { width: 24px !important; height: 24px !important; } .sc-prizes .on { background: var(--yellow) !important; color: var(--navy); }
 .sc-prizes .near { box-shadow: 0 0 0 3px var(--yellow); animation: pulse .4s infinite alternate; } .sc-canvas { touch-action: none; }

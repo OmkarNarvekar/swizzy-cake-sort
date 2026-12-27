@@ -21,13 +21,23 @@ export function dropCherry(rng) {
 }
 
 // ---------- Scratch Cakes ----------
-/** Nine squares. A winning card has exactly three of one picture; no other picture reaches three. */
+const CATS = ['oreo', 'pixie'];
+const isCat = (id) => id === 'cats' || CATS.includes(id);
+/** Do two pictures count towards the same three? Any cat goes with any cat. */
+export const alike = (a, b) => a === b || (isCat(a) && isCat(b));
+/** The prizes a pair of squares is one picture away from. */
+export const scratchHopes = (a, b) => (!alike(a, b) ? [] : !isCat(a) ? [a] : a === b ? [a, 'cats'] : ['cats']);
+
+/** Nine squares. A winning card has exactly three alike; nothing else on it, cats taken together, reaches three. */
 export function printCard(rng) {
   const all = CELLAR.scratch, won = all.reduce((a, s) => a + s.w, 0);
   const i = rng.weighted([...all.map((s) => s.w), 1000 - won]);
   const win = all[i] || null;
-  const rest = shuffle(all.filter((s) => s !== win).flatMap((s) => [s.id, s.id]), rng);
-  const cells = shuffle([...(win ? [win.id, win.id, win.id] : []), ...rest].slice(0, 9), rng);
+  // a mixed three is two of one cat and one of the other
+  const three = !win ? [] : win.id === 'cats' ? [...CATS, rng.pick(CATS)] : [win.id, win.id, win.id];
+  const spare = [...all.filter((s) => !isCat(s.id)).flatMap((s) => [s.id, s.id]), rng.pick(CATS), rng.pick(CATS)];
+  const rest = shuffle(spare.filter((id) => !win || !alike(id, win.id)), rng);
+  const cells = shuffle([...three, ...rest].slice(0, 9), rng);
   return { cells, win: win?.id ?? null, x: win?.x ?? 0 };
 }
 

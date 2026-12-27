@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createRng } from '../src/core/rng.js';
 import { defaultSave } from '../src/core/storage.js';
 import { CELLAR } from '../src/content/cellar.js';
+import { CASINO } from '../src/content/casino.js';
+import { tableChip } from '../src/game/casino/wallet.js';
 import * as R from '../src/game/cellar/rules.js';
 
 const between = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v} should be in ${lo}..${hi}`);
@@ -25,19 +27,40 @@ test('drop: cups match the pegs, the path leads to the cup, and the odds are fai
   assert.equal(d.x, cups[d.path.filter(Boolean).length]);
 });
 
-test('scratch: winners show exactly three of one picture, losers never do', () => {
-  const rng = createRng(5);
+test('scratch: winners show exactly three alike, losers never do, and cats count as alike', () => {
+  const rng = createRng(5), isCat = (s) => s === 'oreo' || s === 'pixie', seen = new Set();
   let wins = 0;
-  for (let i = 0; i < 4000; i++) {
+  for (let i = 0; i < 20000; i++) {
     const card = R.printCard(rng), n = {};
     assert.equal(card.cells.length, 9);
-    card.cells.forEach((s) => { n[s] = (n[s] || 0) + 1; });
+    card.cells.forEach((s) => { const k = isCat(s) ? 'cat' : s; n[k] = (n[k] || 0) + 1; });
     const threes = Object.keys(n).filter((s) => n[s] >= 3);
-    assert.deepEqual(threes, card.win ? [card.win] : []);
-    if (card.win) { wins++; assert.equal(n[card.win], 3); }
+    if (!card.win) { assert.deepEqual(threes, []); assert.equal(card.x, 0); continue; }
+    wins++; seen.add(card.win);
+    const cats = card.cells.filter(isCat), catWin = isCat(card.win) || card.win === 'cats';
+    assert.deepEqual(threes, [catWin ? 'cat' : card.win]);
+    assert.equal(n[threes[0]], 3);
+    if (catWin) assert.equal(card.win, new Set(cats).size === 2 ? 'cats' : cats[0]);
+    assert.equal(card.x, CELLAR.scratch.find((s) => s.id === card.win).x);
   }
-  between(wins / 4000, 0.35, 0.44, 'win rate');
+  assert.ok(seen.has('cats'), 'mixed cats turn up');
+  between(wins / 20000, 0.35, 0.44, 'win rate');
   between(CELLAR.scratch.reduce((a, s) => a + (s.w / 1000) * s.x, 0), 0.95, 1.05, 'return');
+});
+
+test('scratch: two squares show which prizes are one picture away', () => {
+  assert.deepEqual(R.scratchHopes('cake', 'cake'), ['cake']);
+  assert.deepEqual(R.scratchHopes('cake', 'paw'), []);
+  assert.deepEqual(R.scratchHopes('oreo', 'pixie'), ['cats']);
+  assert.deepEqual(R.scratchHopes('oreo', 'oreo'), ['oreo', 'cats']);
+});
+
+test('a table with a minimum lifts smaller chips to it and leaves bigger ones alone', () => {
+  assert.equal(CELLAR.scratchMin, 10000);
+  assert.ok(CASINO.chips.includes(CELLAR.scratchMin));
+  assert.equal(tableChip(100, CELLAR.scratchMin), 10000);
+  assert.equal(tableChip(100000, CELLAR.scratchMin), 100000);
+  assert.equal(tableChip(10), 10);
 });
 
 test('guess doubles, boxes and tiles are fair', () => {

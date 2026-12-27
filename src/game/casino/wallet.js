@@ -9,6 +9,9 @@ export function stake(save, n) {
   return true;
 }
 
+/** The chip a table plays with: the chosen one, or the table's minimum if that is higher. */
+export const tableChip = (chip, min = 0) => Math.max(chip, min);
+
 /** Take a bet back off the table. */
 export function unstake(save, n) { save.casino.open -= n; save.coins += n; }
 
