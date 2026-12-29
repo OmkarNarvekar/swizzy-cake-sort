@@ -14,14 +14,18 @@ export const MODES = {
   daily: { id: 'daily', label: 'Daily Cake' },
 };
 
-const RUN_V = 1;   // bump when the shape of a saved easy board changes; older ones are then dropped
+const RUN_V = 1;   // bump when the shape of a saved board changes; older ones are then dropped
+const slotOf = (easy) => (easy ? 'easyRun' : 'normalRun');   // each mode keeps its own board
 
-/** The easy mode board she left, or null. Pass it to createRun as `resume`. */
+/** The board she left in the current mode, or null. Pass it to createRun as `resume`. */
 export function savedRun(save) {
-  if (!save.settings?.easy || !save.easyRun) return null;
+  const raw = save[slotOf(!!save.settings?.easy)];
+  if (!raw) return null;
   try {
-    const d = JSON.parse(save.easyRun);
-    const ok = (p) => p === null || (p.length > 0 && p.length <= CONFIG.plateSize && p.every((s) => FLAVOUR[s.f]));
+    const d = JSON.parse(raw);
+    const slices = (p) => (Array.isArray(p) ? { slices: p } : p);   // the first saved boards had bare slices for plates
+    d.cells = d.cells.map(slices); d.tray = d.tray.map(slices); d.tiles ||= [];
+    const ok = (p) => p === null || ((p.slices.length > 0 || p.special === 'cherry') && p.slices.length <= CONFIG.plateSize && p.slices.every((s) => FLAVOUR[s.f] || s.tag === 'wild'));
     return d.v === RUN_V && d.cells.length === CONFIG.board.cols * CONFIG.board.rows && d.tray.length === CONFIG.trayCount
       && d.lit.length === WORD.length && [...d.cells, ...d.tray].every(ok) ? d : null;
   } catch { return null; }
@@ -41,6 +45,7 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
   let pendingWild = 0;   // sundae slices owed from thawed frosted cells
   let woke = [];         // cells whose plate changed outside a merge (unwrapped, reloaded, delivered): resolve them next
   const layers = new Map(), rushes = new Map();   // plateId -> extra layers / moves left
+  let locked = false;    // the padlocks have dropped
   let clock = Date.now();
   const seen = (save.seenTwists ||= {});
 
@@ -72,6 +77,10 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
   }
   const clone = (p) => (p ? JSON.parse(JSON.stringify(p)) : null);
 
+  /** For the view, when a board comes back: plates with their second layer and rush timer, and the blockers. */
+  const dressed = (p) => p && { ...clone(p), ...(layers.get(p.id) ? { special: 'double' } : {}), rush: rushes.get(p.id) };
+  const tilesNow = () => board.tiles.flatMap((t, i) => (t ? [{ ...t, at: [i % board.cols, Math.floor(i / board.cols)] }] : []));
+
   function addCoins(n) { if (!n) return; save.coins += n; st.coinsEarned += n; }
   function stamp(id) { const first = !save.book[id]; save.book[id] = (save.book[id] || 0) + 1; return first; }
 
@@ -79,20 +88,29 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
   /** The score to beat: today's for the daily cake, otherwise this mode's best. */
   const bestSoFar = () => (mode === 'daily' ? (save.daily.date === todayKey() ? save.daily.best : 0) : keeps ? toBeat : save[bestKey]);
 
-  // An easy game is kept after every move, so she can leave and pick it up again. It may last for days, so its
+  // A game is kept after every move, so she can leave and pick it up again. It may last for days, so its
   // records are booked as it goes; `booked` is what is already in them, and `toBeat` her best from before it began.
-  const keeps = easy && mode === 'endless';
+  const keeps = mode === 'endless';
   const toBeat = resume ? resume.toBeat : save[bestKey];
   const booked = resume ? resume.booked : { cakes: 0, spelled: 0, coins: 0 };
   if (resume) {
     // Saved plates are just their slices: ids start over with every page load, so they get new ones.
     Object.assign(st, resume.st);
-    const swap = replaceYellow([...resume.cells, ...resume.tray].flatMap((p) => p || []));
-    const plate = (p) => p && makePlate(p.map((s) => ({ ...s, f: swap[s.f] || s.f })));
+    const swap = easy ? replaceYellow([...resume.cells, ...resume.tray].flatMap((p) => p?.slices || [])) : {};
+    const plate = (p) => {
+      if (!p) return null;
+      const q = makePlate(p.slices.map((s) => ({ ...s, f: swap[s.f] || s.f })), p.special);
+      if (p.boxed) q.boxed = true;
+      if (p.layers) layers.set(q.id, p.layers);
+      if (p.rush) rushes.set(q.id, p.rush);
+      return q;
+    };
     resume.cells.forEach((p, i) => { board.cells[i] = plate(p); });
     tray = resume.tray.map(plate);
     resume.lit.forEach((on, i) => { if (on) letters.light(i); });
+    resume.tiles.forEach((t, i) => { if (t) board.tiles[i] = { ...t, id: newId() }; });
     cold = resume.cold; passedBest = resume.passedBest;
+    locked = !!resume.locked; pendingWild = resume.pendingWild || 0; rareDue = resume.rareDue || null;
   }
   /** Boards saved before easy mode lost its yellow cakes: each one turns into a cake that isn't on the board, so the puzzle stays the same. */
   function replaceYellow(slices) {
@@ -102,9 +120,10 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
     return swap;
   }
   function keep() {
-    const plate = (p) => p && p.slices.map(({ f, tag, li }) => ({ f, tag, li }));
+    // undefined fields drop out of the text, so plain plates stay short
+    const plate = (p) => p && { slices: p.slices.map(({ f, tag, li }) => ({ f, tag, li })), special: p.special, boxed: p.boxed, layers: layers.get(p.id), rush: rushes.get(p.id) };
     // Kept as text, so two tabs' boards are never merged into one.
-    save.easyRun = JSON.stringify({ v: RUN_V, st, cells: board.cells.map(plate), tray: tray.map(plate), lit: letters.lit, cold, passedBest, toBeat, booked });
+    save[slotOf(easy)] = JSON.stringify({ v: RUN_V, st, cells: board.cells.map(plate), tray: tray.map(plate), tiles: board.tiles, locked, pendingWild, rareDue, lit: letters.lit, cold, passedBest, toBeat, booked });
   }
   /** Add what is new since last time to her stats and today's records. */
   function book() {
@@ -216,7 +235,6 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
     woke.push([c, r]);
   }
   /** Once the player is in the groove, padlocks drop onto free corner cells; letter cakes bring keys. */
-  let locked = false;
   function maybeLock(out) {
     const T = CONFIG.twists.lock;
     if (locked || st.cakes < T.from) return;
@@ -417,7 +435,7 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
     get tray() { return tray; },
     start() {
       if (resume) {
-        const out = [{ type: 'resume', cells: board.cells.map(clone), tray: tray.map(clone), score: st.score, fever: st.fever, lit: letters.lit }, snapshot()];
+        const out = [{ type: 'resume', cells: board.cells.map(dressed), tiles: tilesNow(), tray: tray.map(clone), score: st.score, fever: st.fever, lit: letters.lit }, snapshot()];
         if (st.over) out.push({ type: 'over' });
         return out;
       }
@@ -425,7 +443,7 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
       for (const b of happy) if (b.coinBoost) st.coinBoost += b.coinBoost;
       const out = [refill(), ...happy];
       if (season === 'birthday') out.push({ type: 'season', id: 'birthday' });
-      if (easy) introduce('toss', out);
+      introduce('toss', out);
       out.push(snapshot());
       if (keeps) { keep(); onSave(); }
       return out;
@@ -462,13 +480,14 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
       return afterMove(beats, true);
     },
 
-    /** Easy mode: throw any plate into the river. src: a tray slot, or a board cell [c, r]. Free, and not counted as a move. */
+    /** Throw any plate into the river. src: a tray slot, or a board cell [c, r]. Free, and not counted as a move. */
     toss(src) {
-      if (!easy || st.over) return null;
+      if (st.over) return null;
       const onBoard = Array.isArray(src);
       const plate = onBoard ? board.get(...src) : tray[src];
       if (!plate) return null;
       if (onBoard) board.set(...src, null); else tray[src] = null;
+      layers.delete(plate.id); rushes.delete(plate.id);
       st.combo = 0;
       return afterMove([{ type: 'toss', src: onBoard ? [...src] : src, plateId: plate.id }], false);
     },
@@ -566,7 +585,7 @@ export function createRun({ save, seed, mode = 'endless', resume = null, onSave 
       if (newBest && st.score > 0) bonus += CONFIG.coins.newBest;
       addCoins(bonus);
       book().runs++;
-      if (keeps) save.easyRun = null;
+      if (keeps) save[slotOf(easy)] = null;
       onSave();
       return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: newBest && st.score > 0, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, bonus, mode: st.mode, easy };
     },
