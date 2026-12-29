@@ -115,12 +115,16 @@ Each twist starts only after a number of cakes, so early play is plain sorting. 
 
 The hammer, Cat Avalanche and revive also clear tiles. Swap refuses tile cells.
 
+### Tossing plates and saved boards (both modes)
+- **Tossing:** drag any plate, from the tray or the board, onto the river and let go (`run.toss(src)`, beat `toss`, sound `plunge`). It is free, unlimited and doesn't count as a move. Board plates can be picked up only for this, and only once the board has settled; a plain tap on a gift box or rush order still shows its tip. A tossed plate takes its rush timer or second layer with it. A full board still ends the run, so toss before it fills up.
+- **The board is saved** after every move (`keep` in `run.js`), so the home button just leaves, and it survives closing the app too. Each mode has its own: `save.normalRun` and `save.easyRun`. The menu then says CONTINUE, with a New game button that ends the old one. `savedRun(save)` reads the current mode's board and `createRun({ resume })` carries on, telling the view and HUD with a `resume` beat.
+- It counts as one run when it ends, but cakes, coins and bests are booked after each move (`book`).
+- **Anything new that a run has to remember** (a tile, a plate field, a counter) must go into `keep`, the restore block above it, `savedRun` and the `resume` beat. If older saves can't be read any more, bump `RUN_V`.
+- **Straight back to the board:** `save.boardOpen` is true while she is on a board. If iOS closes the page from the Home Screen, the next start skips the menu and carries on. The home button turns it off. A touch interrupted by leaving (`pointercancel`, or the page being hidden) puts the plate back instead of dropping it.
+
 ### Easy mode (`save.settings.easy`, toggle in Settings)
 - Cakes and SWIZZY letters only: no twists or blockers, sundae slices, golden swans, rare visitors or yellow cakes (`yellow` in `content/flavours.js`: mango, lemon, vanilla), and at most `CONFIG.easy.maxActive` flavours at once. Boosters, fever and seasonal cakes stay.
 - `createRun` reads the setting once, so a change applies from the next run. Any new blocker or surprise needs an `easy` check in `run.js` or `spawner.js`; `tests/easy.test.mjs` fails if one of today's twists gets through.
-- **Tossing plates:** drag any plate, from the tray or the board, onto the river and let go (`run.toss(src)`, beat `toss`). It is free, unlimited and doesn't count as a move. Board plates can be picked up only for this, and only once the board has settled. A full board still ends the run, so toss before it fills up.
-- **The board is saved:** an easy game is kept in `save.easyRun` after every move (`keep` in `run.js`), so the home button just leaves, and it survives closing the app too. The menu then says CONTINUE, with a New game button that ends the old one. `savedRun(save)` reads it back and `createRun({ resume })` carries on, telling the view and HUD with a `resume` beat. It counts as one run when it ends, but cakes, coins and bests are booked after each move (`book`). It only stores what easy mode uses: if easy mode ever gets special plates or tiles, save those too and bump `RUN_V`.
-- **Straight back to the board:** `save.easyOpen` is true while she is on an easy board. If iOS closes the page from the Home Screen, the next start skips the menu and carries on. The home button turns it off. A touch interrupted by leaving (`pointercancel`, or the page being hidden) puts the plate back instead of dropping it.
 - Easy runs have their own best (`save.bestEasy`, and `bestEasy` per day in `save.history`).
 - Diary goals that need a twist are traded for plain ones while it's on, and come back with their progress when it's off (`fitMode` in `game/diary.js`).
 

@@ -903,9 +903,9 @@ export class ThreeView {
 
   // ---------------- drag ----------------
   /** src: a tray slot, or a board cell [c, r]. Board plates can only be tossed, never moved to another cell. */
-  startDrag(src, canToss = false) {
+  startDrag(src) {
     const obj = this.heldPlate(src); if (!obj) return false;
-    this.drag = { src, obj, target: obj.position.clone(), cell: null, canToss, river: false };
+    this.drag = { src, obj, target: obj.position.clone(), cell: null, canToss: true, river: false };
     if (Array.isArray(src)) this.drag.target.y = 0.35;
     to(obj.scale, { x: 1.12, y: 1.12, z: 1.12 }, 0.16, ease.outBack);
     sfx.play('hop', { i: 2 });
@@ -982,6 +982,7 @@ export class ThreeView {
   /** Back to a board she left: the plates pop up where they were, and the tray slides in. */
   async on_resume(b) {
     if (b.fever > 0) this.fever(true);
+    for (const t of b.tiles) this.on_tile({ ...t, silent: true });
     const jobs = b.cells.map((p, i) => {
       if (!p) return null;
       const obj = this.boardPlate(p, [i % CONFIG.board.cols, Math.floor(i / CONFIG.board.cols)]);
@@ -1010,7 +1011,7 @@ export class ThreeView {
   // ---------------- twists ----------------
   /** Gift box / double-decker / cherry dressing on a tray plate. */
   decorate(obj, p) {
-    if (p.special === 'gift') { const b = TW.giftBox(p.id); obj.add(b); obj.userData.box = b; obj.userData.holder.visible = false; }
+    if (p.special === 'gift') { const b = TW.giftBox(p.slices.map((s) => s.f).join('').length); /* same paper when a saved board comes back */ obj.add(b); obj.userData.box = b; obj.userData.holder.visible = false; }
     else if (p.special === 'double') { const d = TW.doubleDeck(); obj.add(d); obj.userData.deck = d; }
     else if (p.special === 'cherry') { const c = TW.cherryTop(); obj.add(c); obj.userData.cherry = c; }
   }
@@ -1020,6 +1021,7 @@ export class ThreeView {
     mk.userData.kind = b.kind; mk.userData.who = b.who;
     const p = cellPos(...b.at); mk.position.copy(p);
     this.scene.add(mk); this.tiles.set(key(b.at), mk);
+    if (b.kind === 'frost' && b.hp < CONFIG.twists.frost.hp) this.crack(mk);
     if (b.silent) return;
     if (b.kind === 'nap') {
       // the kitten pads in from the side and flops down for a nap
@@ -1036,6 +1038,8 @@ export class ThreeView {
       this.particles.spawn(p.clone().add(new THREE.Vector3(0, 0.3, 0)), { kind: 'sparkle', count: 12, colors: [0xffffff, 0xbfefff], emissive: true, speed: 1.6, up: 2 });
     }
   }
+  /** Half-thawed frost. */
+  crack(mk) { mk.userData.ice.material = M.mat(0xd9f6ff, { roughness: 0.3, transparent: true, opacity: 0.5, emissive: 0x1a3a4a }); }
   async on_tileHit(b) {
     const mk = this.tiles.get(key(b.at)); if (!mk) return;
     if (b.kind === 'nap') {
@@ -1045,7 +1049,7 @@ export class ThreeView {
       this.floatEmoji(b.hp === 1 ? '😾' : '💤', mk.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 1, 0.34);
     } else if (b.kind === 'frost') {
       sfx.play('clear');
-      mk.userData.ice.material = M.mat(0xd9f6ff, { roughness: 0.3, transparent: true, opacity: 0.5, emissive: 0x1a3a4a });
+      this.crack(mk);
       this.particles.spawn(mk.position.clone().add(new THREE.Vector3(0, 0.5, 0)), { kind: 'crumb', count: 14, colors: [0xffffff, 0xbfefff], speed: 2.2, up: 2.5 });
       await tween({ dur: 0.3, onUpdate: (k) => { mk.rotation.z = Math.sin(k * 30) * 0.06 * (1 - k); } });
     }
@@ -1100,6 +1104,8 @@ export class ThreeView {
   /** Register a plate that arrives straight on the board (second layer / swan delivery). */
   boardPlate(p, at) {
     const obj = M.makePlate(p);
+    this.decorate(obj, p);
+    if (p.rush) { obj.userData.rush = TW.rushRibbon(p.rush); obj.add(obj.userData.rush); TW.setRushFlag(obj.userData.rush, p.rush); }
     obj.position.copy(cellPos(...at));
     this.scene.add(obj);
     this.plates.set(p.id, obj); this.cellMap.set(key(at), p.id);
@@ -1115,8 +1121,7 @@ export class ThreeView {
     this.floatEmoji('✨', obj.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 2, 0.34);
   }
   async on_rush(b) {
-    const obj = this.boardPlate(b.plate, b.at);
-    const rib = TW.rushRibbon(b.moves); obj.add(rib); obj.userData.rush = rib;
+    const obj = this.boardPlate({ ...b.plate, rush: b.moves }, b.at);
     const dest = obj.position.clone(), from = dest.clone().add(new THREE.Vector3(0, 4, -4));
     const swans = [M.makeSwan(), M.makeSwan()];
     swans.forEach((s, i) => { s.scale.setScalar(0.6); this.scene.add(s); });
@@ -1594,7 +1599,7 @@ export class ThreeView {
     const land = new THREE.Vector3(THREE.MathUtils.clamp(from.x, -2.6, 2.6), -0.1, STREAM_Z);
     this.cats.forEach((c) => this.lookAtPoint(c, land));
     await tween({ dur: 0.2, ease: ease.inQuad, onUpdate: (k) => { obj.position.lerpVectors(from, land, k); obj.rotation.x = k * 0.5; } });
-    sfx.play('splash');
+    sfx.play('plunge');
     this.particles.spawn(land.clone().add(new THREE.Vector3(0, 0.3, 0)), { count: calm ? 12 : 46, colors: [0xffffff, 0x9fe3ff, 0x3cbbe8], speed: 3.6, up: 5, size: 1.4 });
     for (let i = 0; i < 2; i++) this.ripple(land, i * 0.18);
     this.cats.forEach((c) => { c.userData.gasp = 1.6; });
@@ -1604,7 +1609,6 @@ export class ThreeView {
       obj.scale.setScalar(Math.max(0.01, 1 - k));
       obj.rotation.z = calm ? 0 : Math.sin(k * 9) * 0.25;
     } }).then(() => { this.scene.remove(obj); sfx.play('bubble'); });
-    wait(0.45).then(() => sfx.play('honk'));
     await wait(0.15);
   }
   /** A white ring spreading on the water. */
