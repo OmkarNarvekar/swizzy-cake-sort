@@ -11,9 +11,11 @@ export const CELLAR = {
   // Sprinkle Drop: one cup more than there are peg rows; the edges are the hardest to reach.
   drop: { rows: 8, cups: [25, 4, 1.5, 0.4, 0.2, 0.4, 1.5, 4, 25] },
   // Scratch Cakes: chance of three of each, out of 1000. The rest are losing cards.
+  // 'cats' is any mix of Oreo and Pixie. The smallest bet is `scratchMin`.
+  scratchMin: 10000,
   scratch: [
-    { id: 'paw', w: 200, x: 1 }, { id: 'cake', w: 140, x: 2 }, { id: 'coin', w: 40, x: 5 },
-    { id: 'swan', w: 10, x: 15 }, { id: 'pixie', w: 2, x: 50 }, { id: 'oreo', w: 0.7, x: 100 },
+    { id: 'paw', w: 200, x: 1 }, { id: 'cake', w: 140, x: 2 }, { id: 'coin', w: 20, x: 5 },
+    { id: 'cats', w: 10, x: 10 }, { id: 'swan', w: 10, x: 15 }, { id: 'pixie', w: 2, x: 50 }, { id: 'oreo', w: 0.7, x: 100 },
   ],
   // Oreo or Pixie: every right guess doubles it; the round pays out by itself at `max`.
   guess: { max: 10 },

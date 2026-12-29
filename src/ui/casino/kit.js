@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { modal } from '../panels.js';
 import { CASINO } from '../../content/casino.js';
 import { WORD } from '../../game/letters.js';
+import { tableChip } from '../../game/casino/wallet.js';
 import { sfx } from '../../core/audio.js';
 import { wait } from '../../core/tween.js';
 
@@ -20,15 +21,15 @@ export const chipEl = (n) => h('span', { class: 'chipc ' + chipCls(n) }, chipTex
 export const cat = (who, cls = '') => h('img', { class: 'cas-cat ' + cls, src: catFace(who), alt: who === 'oreo' ? 'Oreo' : 'Pixie' });
 
 /**
- * One table screen. help = array of lines for the "?" panel.
- * Returns { el, mid, say, actions, refresh, pop, shown }.
+ * One table screen. help = array of lines for the "?" panel, min = smallest chip it takes.
+ * Returns { el, mid, say, actions, refresh, chip, pop, shown }.
  */
-export function createTable(ctx, { id, title, help }) {
+export function createTable(ctx, { id, title, help, min = 0 }) {
   const coins = h('span');
   const sign = createSign(new Array(WORD.length).fill(false));
   const mid = h('div', { class: 'cas-mid' });
   const info = h('div', { class: 'cas-say', role: 'status' });
-  const chips = h('div', { class: 'cas-chips' }, ...CASINO.chips.map((n) => {
+  const chips = h('div', { class: 'cas-chips' }, ...CASINO.chips.filter((n) => n >= min).map((n) => {
     const b = h('button', { 'aria-label': n + ' coin chip', onclick: () => { ctx.chip = n; sfx.play('hop', { i: CASINO.chips.indexOf(n) }); ctx.refresh(); } }, chipEl(n));
     b.dataset.n = n;
     return b;
@@ -42,14 +43,15 @@ export function createTable(ctx, { id, title, help }) {
     h('div', { class: 'cas-title' }, h('h2', {}, title), h('button', { class: 'cas-help', 'aria-label': 'How to play', onclick: () => { sfx.play('button'); helpPanel(ctx.root, title, help); } }, '?')),
     mid, info, chips, bar);
   const t = {
-    el, mid, sign, shown: false,
+    el, mid, sign, min, shown: false,
+    chip: () => tableChip(ctx.chip, min),
     say(text, cls = '') { info.className = 'cas-say ' + cls; info.replaceChildren(h('span', {}, ...text.split(/([\d.,]+[KMB]? 🪙)/).map((p, i) => (i % 2 ? h('span', { class: 'amt' }, ...withCoins(p)) : p)))); },
     actions(...btns) { bar.replaceChildren(...btns.filter(Boolean)); },
     refresh() {
       const s = ctx.save(), have = ctx.purse ? ctx.purse() : s.coins;
       coins.textContent = fmt(have);
       sign.set(WORD.split('').map((_, i) => i < s.casino.letters));
-      for (const b of chips.children) { b.classList.toggle('on', +b.dataset.n === ctx.chip); b.disabled = +b.dataset.n > have; }
+      for (const b of chips.children) { b.classList.toggle('on', +b.dataset.n === t.chip()); b.disabled = +b.dataset.n > have; }
     },
   };
   ctx.tables.push(t);
