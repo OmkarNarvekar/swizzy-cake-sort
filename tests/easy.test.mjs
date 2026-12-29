@@ -110,9 +110,14 @@ test('easy mode: a tossed letter comes back later, so SWIZZY can always be finis
   assert.equal(got.size, 6);
 });
 
-test('regular mode has no tossing', () => {
-  const run = createRun({ save: defaultSave(), seed: 3 });
-  assert.ok(!run.start().some((b) => b.type === 'twist' && b.kind === 'toss'));
-  assert.equal(run.toss(0), null);
-  assert.ok(run.tray[0]);
+test('regular mode: special plates can be tossed too, and take their timer or second layer with them', () => {
+  const save = defaultSave(), run = createRun({ save, seed: 3 });
+  assert.ok(run.start().some((b) => b.type === 'twist' && b.kind === 'toss'));
+  assert.ok(run.toss(0)); assert.equal(run.tray[0], null);
+  run.tray[1].special = 'double';
+  run.tryPlace(1, 2, 2);
+  assert.ok(JSON.parse(save.normalRun).cells.some((p) => p?.layers));
+  assert.ok(run.toss([2, 2]));
+  assert.ok(run.board.free(2, 2));
+  assert.ok(!save.normalRun.includes('layers'));
 });

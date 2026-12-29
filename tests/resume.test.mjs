@@ -44,7 +44,7 @@ test('an easy board comes back exactly as she left it, after any number of moves
 test('a brand new easy board is saved before the first move', () => {
   const save = easySave(), run = createRun({ save, seed: 4 });
   run.start();
-  assert.deepEqual(savedRun(reopen(save)).tray.map((p) => p.map((s) => s.f)), run.tray.map((p) => p.slices.map((s) => s.f)));
+  assert.deepEqual(savedRun(reopen(save)).tray.map((p) => p.slices.map((s) => s.f)), run.tray.map((p) => p.slices.map((s) => s.f)));
 });
 
 test('leaving and coming back never counts anything twice', () => {
@@ -65,17 +65,77 @@ test('leaving and coming back never counts anything twice', () => {
   assert.equal(savedRun(save), null, 'a finished game is not offered again');
 });
 
-test('regular games are not saved, and leave a waiting easy board alone', () => {
-  const save = easySave(), run = createRun({ save, seed: 2 });
-  run.start(); playOn(run, 3);
-  const kept = save.easyRun;
+test('a regular board comes back with every blocker, special plate, timer and owed surprise', () => {
+  const met = {};
+  const see = (k, yes) => { met[k] = (met[k] || 0) + !!yes; };
+  // everything a save holds, without the ids
+  const saved = (save) => { const d = JSON.parse(save.normalRun); d.tiles = d.tiles.map((t) => t && { ...t, id: 0 }); delete d.booked; return d; };
+  for (let seed = 1; seed <= 60; seed++) {
+    let save = defaultSave(), run = createRun({ save, seed });
+    run.start();
+    for (let k = 0; k < 60 && !run.state.over; k++) {
+      playOn(run, 1 + (k % 3));
+      const before = saved(save), state = { ...run.state };
+      save = reopen(save);
+      run = createRun({ save, resume: savedRun(save) });
+      const back = run.start()[0];
+      assert.deepEqual(run.state, state);
+      save.boosters.shuffle = 1;
+      assert.deepEqual(back.cells.map(slices), before.cells.map((p) => p && p.slices.map((s) => [s.f, s.tag, s.li ?? null])));
+      assert.deepEqual(back.tray.map((p) => p && p.special), before.tray.map((p) => p && p.special));
+      assert.deepEqual(back.cells.map((p) => p && [p.special, !!p.boxed, p.rush]), before.cells.map((p) => p && [p.layers ? 'double' : p.special, !!p.boxed, p.rush]));
+      assert.deepEqual(back.tiles.map((t) => [t.kind, t.hp, t.who, t.at[1] * run.board.cols + t.at[0]]), before.tiles.flatMap((t, i) => (t ? [[t.kind, t.hp, t.who, i]] : [])));
+      for (const t of back.tiles) see(t.kind, true);
+      for (const p of before.cells) { see('boxed', p?.boxed); see('layers', p?.layers); see('rush', p?.rush); }
+      for (const p of before.tray) { see('cherry', p?.special === 'cherry'); see('sundae', p?.slices.some((s) => s.tag === 'wild')); }
+      see('rare', before.rareDue);
+      if (before.rareDue || before.pendingWild || before.locked) {
+        // a free shuffle saves again without touching any of these
+        run.useBooster('shuffle');
+        const after = saved(save);
+        assert.deepEqual([after.rareDue, after.pendingWild, after.locked, after.tiles, after.cells], [before.rareDue, before.pendingWild, before.locked, before.tiles, before.cells]);
+      }
+    }
+  }
+  for (const [k, n] of Object.entries(met)) assert.ok(n, 'never met: ' + k);
+  for (const k of ['nap', 'frost', 'lock']) assert.ok(met[k], 'never met: ' + k);
+});
+
+test('a sundae slice owed from thawed frost still arrives after leaving', () => {
+  const save = defaultSave(); createRun({ save, seed: 1 }).start();
+  const d = JSON.parse(save.normalRun); d.pendingWild = 1; save.normalRun = JSON.stringify(d);
+  const run = createRun({ save, seed: 1, resume: savedRun(save) });
+  run.start();
+  run.toss(0); assert.equal(JSON.parse(save.normalRun).pendingWild, 1);
+  run.toss(1); run.toss(2);
+  assert.ok(run.tray.some((p) => p.slices.some((s) => s.tag === 'wild')));
+  assert.equal(JSON.parse(save.normalRun).pendingWild, 0);
+});
+
+test('each mode keeps its own board', () => {
+  const save = easySave();
+  createRun({ save, seed: 2 }).start();
+  const easy = save.easyRun;
   save.settings.easy = false;
   assert.equal(savedRun(save), null);
   const regular = createRun({ save, seed: 2 });
-  regular.start(); playOn(regular, 3); regular.finish();
-  assert.equal(save.easyRun, kept);
+  regular.start(); playOn(regular, 3);
+  assert.ok(savedRun(save));
+  assert.equal(save.easyRun, easy);
+  regular.finish();
+  assert.equal(savedRun(save), null);
   save.settings.easy = true;
   assert.ok(savedRun(save));
+});
+
+test('boards saved by the first version, with bare slices for plates, still open', () => {
+  const save = easySave(), run = createRun({ save, seed: 3 });
+  run.start(); playOn(run, 4);
+  const d = JSON.parse(save.easyRun), bare = (p) => p && p.slices;
+  save.easyRun = JSON.stringify({ ...d, cells: d.cells.map(bare), tray: d.tray.map(bare), tiles: undefined, locked: undefined, pendingWild: undefined, rareDue: undefined });
+  const back = createRun({ save, resume: savedRun(save) });
+  back.start();
+  assert.deepEqual(look(back), look(run));
 });
 
 test('a damaged saved board is ignored', () => {
@@ -100,9 +160,9 @@ test('yellow slices on a board saved earlier become another cake, without changi
   const save = easySave(), run = createRun({ save, seed: 9 });
   run.start();
   const d = JSON.parse(save.easyRun), of = (...fs) => fs.map((f) => ({ f, tag: null }));
-  d.cells[0] = of('mango', 'mango', 'lemon'); d.cells[7] = of('mango', 'strawberry'); d.tray[0] = [{ f: 'lemon', tag: 'letter', li: 2 }];
+  d.cells[0] = { slices: of('mango', 'mango', 'lemon') }; d.cells[7] = { slices: of('mango', 'strawberry') }; d.tray[0] = { slices: [{ f: 'lemon', tag: 'letter', li: 2 }] };
   save.easyRun = JSON.stringify(d);
-  const before = new Set([...d.cells, ...d.tray].flatMap((p) => p || []).map((s) => s.f));
+  const before = new Set([...d.cells, ...d.tray].flatMap((p) => p?.slices || []).map((s) => s.f));
   const back = createRun({ save, resume: savedRun(save) });
   back.start();
   const [a, a2, b] = back.board.cells[0].slices.map((s) => s.f);

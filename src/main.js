@@ -48,7 +48,8 @@ applyCosmetics();
 
 let run = null;
 let busy = false;
-let dragging = null;     // the plate under her finger: a tray slot, or a board cell [c, r] (easy mode, to toss it)
+let dragging = null;     // the plate under her finger: a tray slot, or a board cell [c, r] (to toss it)
+let grabbed = null;      // where on screen she picked it up
 let armed = null;        // booster waiting for a tap: { id, first? }
 let screen = 'menu';
 const FLAT = ['casino', 'settings', 'cellar']; // screens that cover the 3D stage
@@ -59,10 +60,10 @@ let shop = null;         // the shop sheet, while it is open
 // ---------------- UI ----------------
 const hud = createHud(ui, {
   getView: () => view,
-  onHome: async () => {
+  onHome: () => {
     if (!run || busy || run.state.over) return;   // over: the end-of-run panel is on its way
-    if (run.state.easy) { diaryNotes(track(save, 'score', run.state.score)); persist(); endRun(false); return; }   // her board waits for her
-    if (await confirmPanel(ui, 'Leave this run?', 'Leave')) endRun(true);
+    diaryNotes(track(save, 'score', run.state.score));
+    endRun();   // her board waits for her
   },
   onBooster: (id) => boosterTap(id),
 });
@@ -179,7 +180,7 @@ async function startRun(mode, resume = null) {
   run = createRun({ save, mode, resume, seed: mode === 'daily' ? dailySeed() : undefined, onSave: persist });
   hud.reset(save, run.bestSoFar());
   overShown = false;
-  save.easyOpen = run.state.easy && mode === 'endless';
+  save.boardOpen = mode === 'endless';
   show('game');
   await play(run.start());
 }
@@ -211,7 +212,7 @@ async function onOver() {
     canRevive,
     onRevive: async () => { const beats = run.revive(); overShown = false; view.cats.forEach((c) => { c.userData.mood = 'idle'; }); if (beats) await play(beats); },
     onAgain: () => { if (canRevive) finishRun(); startRun(run.state.mode); },
-    onMenu: () => { if (canRevive) finishRun(); endRun(false); },
+    onMenu: () => { if (canRevive) finishRun(); endRun(); },
   });
 }
 function previewSummary() {
@@ -220,10 +221,9 @@ function previewSummary() {
   return { score: st.score, best: Math.max(prevBest, st.score), prevBest, newBest: false, cakes: st.cakes, bestCombo: st.bestCombo, spelled: st.spelled, coinsEarned: st.coinsEarned, mode: st.mode, easy: st.easy };
 }
 
-function endRun(finish) {
-  if (finish && run && !run.state.over) finishRun();
+function endRun() {
   run = null;
-  save.easyOpen = false; persist();
+  save.boardOpen = false; persist();
   view.reset();
   show('menu');
 }
@@ -268,6 +268,12 @@ async function boosterCell(cell) {
 }
 
 // ---------------- input ----------------
+/** Explains the blocker or special plate on a cell, if there is one. */
+function tipFor(cell) {
+  const tw = cell && view.twistAt(cell);
+  if (tw) { hud.tip(tw); sfx.play('tick'); }
+  return tw;
+}
 attachInput(stage, {
   down(x, y) {
     sfx.unlock();
@@ -277,12 +283,11 @@ attachInput(stage, {
     if (screen !== 'game' || !run || run.state.over) return;
     if (armed) { if (busy) return; boosterCell(view.pickCell(x, y)); return; }
     const i = view.trayHit(x, y);
-    if (i != null && view.startDrag(i, run.state.easy)) { dragging = i; view.dragTo(x, y); return; }
+    if (i != null && view.startDrag(i)) { dragging = i; grabbed = [x, y]; view.dragTo(x, y); return; }
     if (view.poke(x, y)) { petCat(view.lastPet); return; }
     const cell = view.pickCell(x, y);
-    if (cell && run.state.easy && !busy && view.startDrag(cell, true)) { dragging = cell; return; }
-    const tw = cell && view.twistAt(cell);
-    if (tw) { hud.tip(tw); sfx.play('tick'); }
+    if (cell && !busy && view.startDrag(cell)) { dragging = cell; grabbed = [x, y]; return; }
+    const tw = tipFor(cell);
     if (tw === 'nap' && !busy) { const beats = run.tapTile(...cell); if (beats) play(beats); }
   },
   move(x, y) {
@@ -301,6 +306,7 @@ attachInput(stage, {
     const toss = view.overRiver(), cell = view.endDrag();
     const beats = !run || cancelled ? null : toss ? run.toss(src) : cell ? run.tryPlace(src, cell[0], cell[1]) : null;
     if (beats) play(beats); else view.dropBack(src);
+    if (!beats && !cancelled && Array.isArray(src) && Math.hypot(x - grabbed[0], y - grabbed[1]) < 10) tipFor(src);   // just a tap
   },
 });
 
@@ -321,7 +327,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // iPhones and iPads often close the page behind her back once she's on the Home Screen: carry on where she was.
-const left = save.easyOpen ? savedRun(save) : null;
+const left = save.boardOpen ? savedRun(save) : null;
 if (left) { birthdayGift(); startRun('endless', left); } else show('menu');
 window.__swizzy = { view, get save() { return save; }, get run() { return run; }, get busy() { return busy; } }; // debug handle
 document.getElementById('boot').classList.add('gone');

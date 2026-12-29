@@ -17,7 +17,7 @@ export function createMenu(root, { onPlay, onNewGame, onBook, onRecords, onShop,
   const diaryBtn = ibtn('diary', 'Cake Diary', onDiary);
   const banner = h('div', { class: 'season-banner' });
   const playTxt = h('span');
-  const newGame = btn('light small', 'New game', onNewGame);   // only while an easy board is waiting
+  const newGame = btn('light small', 'New game', onNewGame);   // only while a board is waiting
   const el = h('div', { class: 'screen menu' }, gear,
     h('div', { class: 'title' }, createSign().el, h('div', { class: 'sub' }, 'CAKE SORT'), banner),
     h('div', { class: 'stack' },
